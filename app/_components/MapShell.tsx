@@ -12,6 +12,7 @@ import Attribution from "./Attribution";
 import DeliveryRow from "./DeliveryRow";
 import { useGeo } from "./GeoProvider";
 import Icon from "./Icon";
+import LinkPending from "./LinkPending";
 import MarkControls from "./MarkControls";
 import StoresMap, { type Insets, type MapHandle, type MapItem, type MapMemory } from "./StoresMap";
 import { DESKTOP, reducedMotion, useMedia } from "./useMedia";
@@ -235,6 +236,7 @@ function StoreCard({ id }: { id: string }) {
       <div className="row-links">
         <Link href={storeHref(id, params, week.today)}>
           <Icon name="list" size={18} /> Години, графік, журнал
+          <LinkPending />
         </Link>
       </div>
     </div>

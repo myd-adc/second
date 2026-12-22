@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import Icon from "@/app/_components/Icon";
+import LinkIcon from "@/app/_components/LinkIcon";
+import LinkPending from "@/app/_components/LinkPending";
 import { listStores } from "@/lib/db/stores";
 import { filterStores } from "@/lib/filter-stores";
 import { shortDay } from "@/lib/labels";
@@ -10,18 +13,14 @@ export const dynamic = "force-dynamic";
 export default async function StoresPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const sp = await searchParams;
   const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q) ?? "";
-  const all = await listStores();
-  const week = buildWeek(all, new Date());
-  const stores = filterStores(all, q).sort((a, b) => a.name.localeCompare(b.name, "uk"));
-
   return (
     <main className="page">
       <nav className="store-nav">
         <Link href="/" className="icon-btn" aria-label="Назад до завозів">
-          <Icon name="back" />
+          <LinkIcon name="back" />
         </Link>
         <Link href="/stores/new" className="icon-btn" aria-label="Додати магазин">
-          <Icon name="plus" />
+          <LinkIcon name="plus" />
         </Link>
       </nav>
       <h1>Усі магазини</h1>
@@ -35,6 +34,29 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
           Шукати
         </button>
       </form>
+      <Suspense
+        key={q}
+        fallback={
+          <div className="store-loading" aria-busy="true">
+            {Array.from({ length: 6 }, (_, i) => (
+              <span key={i} className="placeholder" />
+            ))}
+          </div>
+        }
+      >
+        <Results q={q} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Results({ q }: { q: string }) {
+  const all = await listStores();
+  const week = buildWeek(all, new Date());
+  const stores = filterStores(all, q).sort((a, b) => a.name.localeCompare(b.name, "uk"));
+
+  return (
+    <>
       {stores.length === 0 ? (
         <section className="blank">
           <h2>{all.length === 0 ? "Магазинів ще немає" : "Нічого не знайдено"}</h2>
@@ -57,12 +79,13 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
                     </span>
                   </span>
                   {s.address && <span className="row-sub">{s.address}</span>}
+                  <LinkPending />
                 </Link>
               </li>
             );
           })}
         </ul>
       )}
-    </main>
+    </>
   );
 }

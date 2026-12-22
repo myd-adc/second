@@ -83,7 +83,7 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
               void find();
             }}
           />
-          <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"}>
+          <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"} aria-busy={search.phase === "loading"}>
             {search.phase === "loading" ? "Шукаємо…" : "Знайти"}
           </button>
         </div>

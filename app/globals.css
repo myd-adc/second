@@ -216,6 +216,43 @@ button:disabled {
   opacity: 0.6;
 }
 
+/* ---------- waiting ---------- */
+
+.spinner,
+.btn[aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+}
+
+.splash {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 100dvh;
+  color: var(--muted);
+}
+
+.nav-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
 .danger-text {
   color: var(--accent);
 }
@@ -1849,7 +1886,24 @@ textarea {
 
   /* late on purpose: a quick answer should not flash grey bars first */
   .placeholder {
+    background: linear-gradient(100deg, transparent 30%, var(--line) 50%, transparent 70%) 0 0 / 200% 100% var(--raised);
+    animation:
+      fade var(--t-move) 150ms var(--ease) backwards,
+      shimmer 1.4s linear infinite;
+  }
+
+  .splash {
     animation: fade var(--t-move) 150ms var(--ease) backwards;
+  }
+
+  .spinner,
+  .btn[aria-busy="true"]::before {
+    animation: spin 0.8s linear infinite;
+  }
+
+  /* starts late, so that a page that is ready does not flash it; slows down, because the end is not known */
+  .nav-bar {
+    animation: advance 8s 120ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
   }
 
   .mark-fresh {
@@ -1892,6 +1946,30 @@ textarea {
 @keyframes found {
   from {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--me) 60%, transparent);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes advance {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 0.95 1;
   }
 }
 

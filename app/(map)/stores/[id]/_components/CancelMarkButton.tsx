@@ -30,7 +30,7 @@ export default function CancelMarkButton({ storeId, entryId, label }: { storeId:
   }
   return (
     <span className="confirm-line">
-      <button type="button" className="btn btn-danger" disabled={pending} onClick={cancel}>
+      <button type="button" className="btn btn-danger" disabled={pending} aria-busy={pending} onClick={cancel}>
         Точно скасувати?
       </button>
       <button type="button" className="btn" disabled={pending} onClick={() => setConfirming(false)}>

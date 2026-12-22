@@ -62,16 +62,16 @@ export default function MarkControls({ storeId, mine, date = "", note = "", onSt
             <Icon name="check" size={18} />
             <span role="status">Твоя відмітка: {mine.happened ? "завіз був" : "завозу не було"}</span>
           </span>
-          <button type="button" className="btn" disabled={pending} onClick={() => run(() => deleteDeliveryAction(storeId, mine.id))}>
+          <button type="button" className="btn" disabled={pending} aria-busy={pending} onClick={() => run(() => deleteDeliveryAction(storeId, mine.id))}>
             {pending ? "Скасовуємо…" : "Скасувати"}
           </button>
         </div>
       ) : (
         <div className="mark-buttons">
-          <button type="button" className="btn btn-solid" disabled={pending} onClick={() => mark(true)}>
+          <button type="button" className="btn btn-solid" disabled={pending} aria-busy={pending && saving === true} onClick={() => mark(true)}>
             {pending && saving ? "Зберігаємо…" : "Завіз був"}
           </button>
-          <button type="button" className="btn" disabled={pending} onClick={() => mark(false)}>
+          <button type="button" className="btn" disabled={pending} aria-busy={pending && saving === false} onClick={() => mark(false)}>
             {pending && saving === false ? "Зберігаємо…" : "Завозу не було"}
           </button>
         </div>

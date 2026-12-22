@@ -8,6 +8,7 @@ import { statusText } from "@/lib/opening-hours/day-status";
 import type { Delivery } from "@/lib/schedule/week";
 import Fold from "./Fold";
 import Icon from "./Icon";
+import LinkPending from "./LinkPending";
 import MarkControls from "./MarkControls";
 import TrustLine from "./TrustLine";
 import { useDistance, useHomeParams, useWeek } from "./WeekContext";
@@ -80,6 +81,7 @@ export default function DeliveryRow({ delivery: d, as = "item" }: { delivery: De
         )}
         <Link href={storeHref(d.storeId, params, week.today)}>
           <Icon name="list" size={18} /> Години, графік, журнал
+          <LinkPending />
         </Link>
       </div>
     </div>

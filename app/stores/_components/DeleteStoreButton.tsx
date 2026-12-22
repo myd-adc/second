@@ -29,7 +29,7 @@ export default function DeleteStoreButton({ id, name }: { id: string; name: stri
           <h2>Видалити «{name}»?</h2>
           <p className="hint">Разом із ним зникнуть графік, години й журнал. Повернути не вийде.</p>
           <div className="btn-row">
-          <button type="button" className="btn btn-danger" disabled={pending} onClick={remove}>
+          <button type="button" className="btn btn-danger" disabled={pending} aria-busy={pending} onClick={remove}>
             {pending ? "Видаляємо…" : "Точно видалити?"}
           </button>
           <button type="button" className="btn" disabled={pending} onClick={() => setConfirming(false)}>

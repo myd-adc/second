@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import GeoProvider from "../_components/GeoProvider";
 import MapShell from "../_components/MapShell";
 import RefreshOnReturn from "../_components/RefreshOnReturn";
@@ -10,7 +11,22 @@ import { buildWeek } from "@/lib/schedule/week";
 export const dynamic = "force-dynamic";
 
 /** The home screen and the store page share this layout, so the map survives going back and forth. */
-export default async function MapLayout({ children }: { children: React.ReactNode }) {
+export default function MapLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <main className="splash" role="status">
+          <span className="spinner" />
+          Завантажуємо магазини…
+        </main>
+      }
+    >
+      <WithWeek>{children}</WithWeek>
+    </Suspense>
+  );
+}
+
+async function WithWeek({ children }: { children: React.ReactNode }) {
   const [stores, marks] = await Promise.all([listStores(), fetchMyTodayMarks()]);
   const week = buildWeek(stores, new Date());
   return (

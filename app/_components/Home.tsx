@@ -10,6 +10,8 @@ import DayStrip from "./DayStrip";
 import DeliveryRow from "./DeliveryRow";
 import { useGeo } from "./GeoProvider";
 import Icon from "./Icon";
+import LinkIcon from "./LinkIcon";
+import LinkPending from "./LinkPending";
 import { useDistance, useGoHome, useHomeParams, useWeek } from "./WeekContext";
 
 const RISE_MS = 400; // --t-move plus the longest stagger, with some slack
@@ -71,10 +73,10 @@ export default function Home() {
           </div>
           <div className="head-actions">
             <Link href="/stores" className="icon-btn" aria-label="Усі магазини, пошук">
-              <Icon name="search" />
+              <LinkIcon name="search" />
             </Link>
             <Link href="/stores/new" className="icon-btn" aria-label="Додати магазин">
-              <Icon name="plus" />
+              <LinkIcon name="plus" />
             </Link>
           </div>
         </header>
@@ -243,6 +245,7 @@ function StoreLink({ id, children }: { id: string; children: React.ReactNode }) 
     <Link href={storeHref(id, params, week.today)} className="later-link">
       <span>{week.stores[id].name}</span>
       <span className="quiet">{children}</span>
+      <LinkPending />
     </Link>
   );
 }

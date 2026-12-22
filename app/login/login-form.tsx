@@ -64,7 +64,7 @@ function Step({ mode, email, onEmail, password, onPassword }: StepProps) {
             {state.error}
           </p>
         )}
-        <button type="submit" className="btn btn-solid" disabled={pending}>
+        <button type="submit" className="btn btn-solid" disabled={pending} aria-busy={pending}>
           {pending ? t.busy : t.submit}
         </button>
       </form>
