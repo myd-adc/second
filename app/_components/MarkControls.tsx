@@ -5,6 +5,7 @@ import { deleteDeliveryAction, markDeliveryAction } from "@/app/(map)/stores/[id
 import { todayInKyiv } from "@/lib/schedule/today";
 import type { ISODate } from "@/lib/schedule/types";
 import Icon from "./Icon";
+import { useWeek } from "./WeekContext";
 
 type Props = {
   storeId: string;
@@ -22,19 +23,20 @@ const FAILED = "Не збереглося. Перевір мережу й нат
 export default function MarkControls({ storeId, mine, date = "", note = "", onStart, onSaved }: Props) {
   const [pending, startTransition] = useTransition();
   const [saving, setSaving] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { failures, setFailure } = useWeek();
+  const error = failures[storeId];
 
   function run(work: () => Promise<{ ok: true } | { ok: false; error: string }>, done?: () => void) {
     if (pending) return;
-    setError(null);
+    setFailure(storeId, null);
     onStart?.();
     startTransition(async () => {
       try {
         const res = await work();
         if (res.ok) done?.();
-        else setError(res.error);
+        else setFailure(storeId, res.error);
       } catch {
-        setError(FAILED);
+        setFailure(storeId, FAILED);
       }
     });
   }
@@ -51,8 +53,11 @@ export default function MarkControls({ storeId, mine, date = "", note = "", onSt
   return (
     <div className="mark">
       {mine ? (
-        // «fresh» only right after the tap: an old mark must not replay its tick on every opening
-        <div className={saving === null ? "mark-mine" : "mark-mine mark-fresh"}>
+        // «fresh» only until the tick is drawn: an old mark must not replay it every time it is shown again
+        <div
+          className={saving === null ? "mark-mine" : "mark-mine mark-fresh"}
+          onAnimationEnd={(e) => e.animationName === "draw" && setSaving(null)}
+        >
           <span className="with-icon">
             <Icon name="check" size={18} />
             <span role="status">Твоя відмітка: {mine.happened ? "завіз був" : "завозу не було"}</span>

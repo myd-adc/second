@@ -20,8 +20,28 @@ import { useGoHome, useHomeParams, useWeek } from "./WeekContext";
 const WIDE: Insets = { left: 472, top: 140, right: 96, bottom: 72 };
 const PHONE: Insets = { left: 48, top: 130, right: 48, bottom: 290 };
 const FAR_KM = 50;
+const MOVE = { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }; // --t-move and --ease
 
 type Notice = { kind: "denied" } | { kind: "far"; km: number; at: LatLng };
+
+/** The card pushes the buttons above it up and down: slide them there instead of jumping. */
+function slideBar(foot: HTMLDivElement) {
+  const bar = foot.firstElementChild as HTMLElement;
+  const height = () => foot.offsetHeight - bar.offsetTop; // above the bottom edge, whatever is animating
+  let last = height();
+  let run: Animation | undefined;
+  const watch = new ResizeObserver(() => {
+    const now = height();
+    if (now === last) return;
+    const midway = bar.getBoundingClientRect().top - foot.getBoundingClientRect().top - bar.offsetTop;
+    const from = now - last + midway;
+    last = now;
+    run?.cancel();
+    if (!reducedMotion()) run = bar.animate([{ translate: `0 ${from}px` }, { translate: "0 0" }], MOVE);
+  });
+  watch.observe(foot);
+  return () => watch.disconnect();
+}
 
 export default function MapShell() {
   const desktop = useMedia(DESKTOP);
@@ -88,6 +108,7 @@ export default function MapShell() {
       const row = document.getElementById(`row-${id}-${date}`);
       if (!row) return;
       await Promise.allSettled(row.getAnimations({ subtree: true }).map((a) => a.finished)); // its full height is known only once unfolded
+      if (!row.classList.contains("row-open")) return; // another pin was picked meanwhile
       row.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
     });
   }
@@ -113,7 +134,7 @@ export default function MapShell() {
         onInseparable={showOnly}
         onTiles={setTilesOk}
       />
-      <div className="map-foot">
+      <div ref={slideBar} className="map-foot">
         <div className="map-bar">
           {!desktop && (
             <button type="button" className="float-btn" onClick={() => goHome({ day, view: "list" })}>
@@ -182,12 +203,11 @@ export default function MapShell() {
         ) : (
           !desktop &&
           selected && (
-            <section key={selected.id} className="map-card map-card-row" aria-label="Обраний магазин">
-              {card ? (
-                <DeliveryRow delivery={card} as="card" />
-              ) : (
-                <StoreCard id={selected.id} />
-              )}
+            // no key here, so the card stays in place from pin to pin; the key inside resets the mark buttons
+            <section className="map-card map-card-row" aria-label="Обраний магазин">
+              <div key={selected.id} className="map-card-body">
+                {card ? <DeliveryRow delivery={card} as="card" /> : <StoreCard id={selected.id} />}
+              </div>
             </section>
           )
         )}

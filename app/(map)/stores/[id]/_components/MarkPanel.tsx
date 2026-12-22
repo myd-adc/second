@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Fold from "@/app/_components/Fold";
 import Icon from "@/app/_components/Icon";
 import MarkControls from "@/app/_components/MarkControls";
 import { useWeek } from "@/app/_components/WeekContext";
@@ -27,7 +28,7 @@ export default function MarkPanel({ storeId, today }: { storeId: string; today: 
   return (
     <section className="mark-panel" aria-label="Відмітити завіз">
       <h2>{open ? "Чи був завіз?" : "Чи був сьогодні завіз?"}</h2>
-      {open && (
+      <Fold open={open}>
         <div className="mark-fields">
           <label className="field">
             <span>Дата</span>
@@ -50,7 +51,7 @@ export default function MarkPanel({ storeId, today }: { storeId: string; today: 
             />
           </label>
         </div>
-      )}
+      </Fold>
       <MarkControls storeId={storeId} mine={open ? null : mine} date={open ? date : ""} note={open ? note : ""} onSaved={onSaved} />
       {saved && (
         <p role="status" className="row-sub">

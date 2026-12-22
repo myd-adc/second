@@ -6,6 +6,7 @@ import { storeHref } from "@/lib/home-params";
 import { nextOpeningText, shortDay } from "@/lib/labels";
 import { statusText } from "@/lib/opening-hours/day-status";
 import type { Delivery } from "@/lib/schedule/week";
+import Fold from "./Fold";
 import Icon from "./Icon";
 import MarkControls from "./MarkControls";
 import TrustLine from "./TrustLine";
@@ -13,7 +14,7 @@ import { useDistance, useHomeParams, useWeek } from "./WeekContext";
 
 /** A store on one day. As a list item it folds; as the card on the phone map it is always open. */
 export default function DeliveryRow({ delivery: d, as = "item" }: { delivery: Delivery; as?: "item" | "card" }) {
-  const { week, marks, selected, select } = useWeek();
+  const { week, marks, selected, select, failures } = useWeek();
   const params = useHomeParams();
   const km = useDistance()(d.storeId);
   const store = week.stores[d.storeId];
@@ -62,6 +63,28 @@ export default function DeliveryRow({ delivery: d, as = "item" }: { delivery: De
     </>
   );
 
+  const more = (
+    <div className="row-more">
+      {!isToday && <p className="row-sub">Завезли вже сьогодні? Відміть:</p>}
+      <MarkControls
+        storeId={d.storeId}
+        mine={marks[d.storeId] ?? null}
+        // keep this row open: otherwise the next best store would open under the same finger
+        onStart={() => select({ id: d.storeId, date: d.date })}
+      />
+      <div className="row-links">
+        {store.lat !== null && store.lng !== null && (
+          <a href={routeHref(store.lat, store.lng)} target="_blank" rel="noopener noreferrer">
+            <Icon name="route" size={18} /> Маршрут
+          </a>
+        )}
+        <Link href={storeHref(d.storeId, params, week.today)}>
+          <Icon name="list" size={18} /> Години, графік, журнал
+        </Link>
+      </div>
+    </div>
+  );
+
   const className = `row${open && as === "item" ? " row-open" : ""}${denied ? " row-denied" : ""}`;
   const body = (
     <>
@@ -77,28 +100,11 @@ export default function DeliveryRow({ delivery: d, as = "item" }: { delivery: De
       ) : (
         <div className="row-head">{head}</div>
       )}
-      {open && (
-        <div className="row-more">
-          <div>
-            {!isToday && <p className="row-sub">Завезли вже сьогодні? Відміть:</p>}
-            <MarkControls
-              storeId={d.storeId}
-              mine={marks[d.storeId] ?? null}
-              // keep this row open: otherwise the next best store would open under the same finger
-              onStart={() => select({ id: d.storeId, date: d.date })}
-            />
-            <div className="row-links">
-              {store.lat !== null && store.lng !== null && (
-                <a href={routeHref(store.lat, store.lng)} target="_blank" rel="noopener noreferrer">
-                  <Icon name="route" size={18} /> Маршрут
-                </a>
-              )}
-              <Link href={storeHref(d.storeId, params, week.today)}>
-                <Icon name="list" size={18} /> Години, графік, журнал
-              </Link>
-            </div>
-          </div>
-        </div>
+      {as === "item" ? <Fold open={open}>{more}</Fold> : more}
+      {!open && failures[d.storeId] && (
+        <p role="alert" className="error-text row-failure">
+          {failures[d.storeId]}
+        </p>
       )}
     </>
   );

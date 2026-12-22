@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type RefObject } from "react";
 import type { MyMarks } from "@/lib/db/events";
 import { distanceKm } from "@/lib/geo";
 import { homeHref, parseHomeParams, type HomeParams } from "@/lib/home-params";
@@ -20,6 +20,11 @@ type Value = {
   /** Stores of a pin group that no zoom level can pull apart. */
   onlyIds: string[] | null;
   setOnlyIds: (ids: string[] | null) => void;
+  /** Marks that were not saved, by store: the row may be closed by the time the answer comes. */
+  failures: Record<string, string | null>;
+  setFailure: (storeId: string, text: string | null) => void;
+  /** The day last asked for by a tap, as opposed to a page load or the browser's back button. */
+  tappedDayRef: RefObject<HomeParams["day"] | null>;
 };
 
 const Ctx = createContext<Value | null>(null);
@@ -38,14 +43,15 @@ export function useHomeParams(): HomeParams {
 
 /** Day and view are only a lens on data that is already here: change the URL without a server round trip. */
 export function useGoHome() {
-  const { week, select, setOnlyIds } = useWeek();
+  const { week, select, setOnlyIds, tappedDayRef } = useWeek();
   return useCallback(
     (p: HomeParams, keep?: { onlyIds: string[] }) => {
+      tappedDayRef.current = p.day;
       window.history.pushState(null, "", homeHref(p, week.today));
       setOnlyIds(keep?.onlyIds ?? null);
       if (keep) select(null);
     },
-    [week.today, select, setOnlyIds],
+    [week.today, select, setOnlyIds, tappedDayRef],
   );
 }
 
@@ -68,6 +74,9 @@ export default function WeekProvider({ week, marks, children }: { week: WeekView
   // undefined = not touched yet: the best store of today is open, so «where to go» needs no tap
   const [picked, select] = useState<Selected | null | undefined>(undefined);
   const [onlyIds, setOnlyIds] = useState<string[] | null>(null);
+  const [failures, setFailures] = useState<Record<string, string | null>>({});
+  const setFailure = useCallback((id: string, text: string | null) => setFailures((f) => ({ ...f, [id]: text })), []);
+  const tappedDayRef = useRef<HomeParams["day"] | null>(null);
   const km = useDistanceIn(week);
   const best = sortDeliveries(week.days[0].deliveries, week.stores, km)[0]; // the first row on screen
   const bestId = best && (best.status.kind === "open" || best.status.kind === "opens") ? best.storeId : null;
@@ -76,8 +85,8 @@ export default function WeekProvider({ week, marks, children }: { week: WeekView
     [picked, bestId, week.today],
   );
   const value = useMemo(
-    () => ({ week, marks, selected, select, onlyIds, setOnlyIds }),
-    [week, marks, selected, onlyIds],
+    () => ({ week, marks, selected, select, onlyIds, setOnlyIds, failures, setFailure, tappedDayRef }),
+    [week, marks, selected, onlyIds, failures, setFailure],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLayoutEffect, useRef, useState } from "react";
 import { storeHref } from "@/lib/home-params";
 import { DAYS_LONG, dayTitle, longDate, shortDay } from "@/lib/labels";
 import { weekdayOf } from "@/lib/schedule/dates";
@@ -11,14 +12,35 @@ import { useGeo } from "./GeoProvider";
 import Icon from "./Icon";
 import { useDistance, useGoHome, useHomeParams, useWeek } from "./WeekContext";
 
+const RISE_MS = 400; // --t-move plus the longest stagger, with some slack
+
 const lower = (s: string) => s.toLocaleLowerCase("uk");
 
 export default function Home() {
-  const { week, onlyIds, setOnlyIds } = useWeek();
+  const { week, onlyIds, setOnlyIds, tappedDayRef } = useWeek();
   const { day, view } = useHomeParams();
   const km = useDistance();
   const goHome = useGoHome();
   const { status, request } = useGeo();
+
+  const body = useRef<HTMLDivElement>(null);
+  const shownDay = useRef(day);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || shownDay.current === day) return;
+    shownDay.current = day;
+    el.scrollTop = 0;
+    const tapped = tappedDayRef.current === day;
+    tappedDayRef.current = null;
+    if (!tapped) return;
+    // Not left in place: coming back from the map shows the list again, and that would replay it.
+    el.classList.add("rising");
+    const timer = setTimeout(() => el.classList.remove("rising"), RISE_MS);
+    return () => {
+      clearTimeout(timer);
+      el.classList.remove("rising");
+    };
+  }, [day, tappedDayRef]);
 
   const all = day === "all";
   const title = all ? "Усі завози" : dayTitle(day, week.today);
@@ -59,7 +81,7 @@ export default function Home() {
 
         <DayStrip />
 
-        <div className="panel-body">
+        <div ref={body} className="panel-body">
           {onlyIds && (
             <p className="only-note">
               <span>Лише магазини, що стоять поруч</span>
@@ -89,7 +111,7 @@ export default function Home() {
                 </section>
               ))
           ) : (
-            <Rows list={sorted(shown[0].deliveries)} />
+            <Rows key={day} list={sorted(shown[0].deliveries)} />
           )}
 
           {!empty && nothing && (
@@ -185,14 +207,33 @@ export default function Home() {
 }
 
 function Rows({ list }: { list: Delivery[] }) {
+  const byId = new Map(list.map((d) => [d.storeId, d]));
+  const ids = useSteadyOrder(list);
   if (list.length === 0) return null;
   return (
     <ul className="rows">
-      {list.map((d) => (
-        <DeliveryRow key={`${d.storeId}-${d.date}`} delivery={d} />
-      ))}
+      {ids.map((id) => {
+        const d = byId.get(id)!;
+        return <DeliveryRow key={`${id}-${d.date}`} delivery={d} />;
+      })}
     </ul>
   );
+}
+
+/**
+ * A mark changes a store's rank, but its row must not run away from the finger. Sort anew only when something else
+ * changes: which stores are due, whether they are open, the user's place.
+ */
+function useSteadyOrder(list: Delivery[]): string[] {
+  const { onlyIds } = useWeek();
+  const { position } = useGeo();
+  const stores = list.map((d) => `${d.storeId}:${d.status.kind}`).sort();
+  const question = `${position !== null} ${onlyIds} ${stores}`;
+  const [kept, setKept] = useState({ question, ids: list.map((d) => d.storeId) });
+  if (kept.question === question) return kept.ids;
+  const ids = list.map((d) => d.storeId);
+  setKept({ question, ids });
+  return ids;
 }
 
 function StoreLink({ id, children }: { id: string; children: React.ReactNode }) {

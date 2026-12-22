@@ -35,7 +35,10 @@ type Props = {
   ref?: Ref<MapHandle>;
 };
 
-type Live = { L: typeof Leaflet; map: Leaflet.Map; tiles: Leaflet.TileLayer; pins: Leaflet.LayerGroup };
+type Live = { L: typeof Leaflet; map: Leaflet.Map; tiles: Leaflet.TileLayer };
+/** How a pin looks and what it does; `anchorY` is where its tip is. */
+type Look = { at: [number, number]; className: string; text?: string; w: number; h: number; anchorY: number; label: string; z: number; act: () => void };
+type Drawn = { marker: Leaflet.Marker; look: Look; pops: boolean };
 type Pin = Box & { item: MapItem; text: string };
 
 const PILL_H = 47;
@@ -49,18 +52,60 @@ function textWidth(text: string, px: number): number {
   return ruler.measureText(text).width;
 }
 
-/** Built from DOM nodes with textContent, so a store name can never inject markup. */
-function pinElement(className: string, text?: string): HTMLElement {
-  const el = document.createElement("span");
+/** Text goes in through textContent, so a store name can never inject markup. */
+function paint(el: HTMLElement, className: string, text?: string) {
   el.className = className;
-  if (text !== undefined) {
-    const label = document.createElement("span");
+  if (text === undefined) return el.replaceChildren();
+  let label = el.firstElementChild;
+  if (!label) {
+    label = document.createElement("span");
     label.className = "pin-label";
-    label.textContent = text;
     el.append(label);
   }
-  return el;
+  label.textContent = text;
 }
+
+function addPin({ L, map }: Live, key: string, look: Look, pops: boolean): Drawn {
+  const el = document.createElement("span");
+  const marker = L.marker(look.at, {
+    icon: L.divIcon({ className: "pin-box", html: el, iconSize: [look.w, look.h], iconAnchor: [look.w / 2, look.anchorY] }),
+    zIndexOffset: look.z,
+    riseOnHover: true,
+  }).addTo(map);
+  const pin: Drawn = { marker, look, pops };
+  paint(el, pops ? `${look.className} pin-in` : look.className, look.text);
+  marker.on("click", () => pin.look.act());
+  const node = marker.getElement()!;
+  node.setAttribute("aria-label", look.label);
+  node.dataset.pin = key;
+  node.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    pin.look.act();
+  });
+  return pin;
+}
+
+/** Changes the pin in place: a new element would blink and lose the keyboard focus. */
+function updatePin(pin: Drawn, look: Look) {
+  const { marker, look: old } = pin;
+  const node = marker.getElement()!;
+  pin.look = look;
+  if (look.className !== old.className || look.text !== old.text) {
+    paint(node.firstElementChild as HTMLElement, pin.pops ? `${look.className} pin-in` : look.className, look.text);
+  }
+  if (look.label !== old.label) node.setAttribute("aria-label", look.label);
+  if (look.w !== old.w || look.h !== old.h || look.anchorY !== old.anchorY) {
+    // setIcon() would take the pin out of the page and back; Leaflet reads the options again when it pans to a focused pin
+    Object.assign(marker.options.icon!.options, { iconSize: [look.w, look.h], iconAnchor: [look.w / 2, look.anchorY] });
+    Object.assign(node.style, { width: `${look.w}px`, height: `${look.h}px`, marginLeft: `${-look.w / 2}px`, marginTop: `${-look.anchorY}px` });
+  }
+  if (look.at[0] !== old.at[0] || look.at[1] !== old.at[1]) marker.setLatLng(look.at);
+  if (look.z !== old.z) marker.setZIndexOffset(look.z);
+}
+
+/** Leaflet animates on its own unless told not to. */
+const motion = () => (reducedMotion() ? { animate: false } : {});
 
 function toPin(item: MapItem, at: Leaflet.Point, wide: boolean): Pin {
   const text = item.selected && wide ? `${item.name}, ${item.label}` : item.label!;
@@ -73,7 +118,7 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [zoom, setZoom] = useState(0);
-  const drawn = useRef(new Set<string>());
+  const drawn = useRef(new Map<string, Drawn>());
   const handlers = useRef({ onPick, onInseparable, onTiles });
   useEffect(() => {
     handlers.current = { onPick, onInseparable, onTiles };
@@ -101,13 +146,13 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
         memory.current = { center: [c.lat, c.lng], zoom: map.getZoom() };
       });
       if (memory.current) map.setView(memory.current.center, memory.current.zoom, { animate: false });
-      made = { L, map, tiles, pins: L.layerGroup().addTo(map) };
+      made = { L, map, tiles };
       setLive(made);
     })();
     return () => {
       cancelled = true;
       made?.map.remove();
-      drawn.current = new Set();
+      drawn.current = new Map();
       setLive(null);
     };
   }, [memory]);
@@ -136,46 +181,37 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
 
   useEffect(() => {
     if (!live || !selected || !memory.current) return;
-    live.map.panInside([selected.lat, selected.lng], padding());
+    live.map.panInside([selected.lat, selected.lng], { ...padding(), ...motion() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, selected?.id]);
 
   useEffect(() => {
     if (!live || !memory.current) return;
-    const { L, map, pins } = live;
+    const { L, map } = live;
     const wide = insets.left > 100;
-    // pins are rebuilt on every change: give the keyboard its place back
-    const focused = document.activeElement?.closest<HTMLElement>(".pin-box")?.dataset.pin;
-    pins.clearLayers();
-    // ...and for the same reason only pins that look new may animate, or all of them would blink on every tap
-    const before = drawn.current;
-    drawn.current = new Set();
+    const pins = drawn.current;
+    const first = pins.size === 0;
+    const gone = new Set(pins.keys());
 
-    const add = (key: string, at: [number, number], el: HTMLElement, w: number, h: number, anchorY: number, label: string, z: number, act: () => void) => {
-      const look = `${key} ${el.className}`;
-      drawn.current.add(look);
-      if (!before.has(look)) el.classList.add("pin-in");
-      const marker = L.marker(at, {
-        icon: L.divIcon({ className: "pin-box", html: el, iconSize: [w, h], iconAnchor: [w / 2, anchorY] }),
-        zIndexOffset: z,
-        riseOnHover: true,
-      });
-      marker.on("click", act).addTo(pins);
-      const node = marker.getElement();
-      if (!node) return;
-      node.setAttribute("aria-label", label);
-      node.dataset.pin = key;
-      node.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        act();
-      });
-      if (key === focused) node.focus({ preventScroll: true });
+    const draw = (key: string, look: Look) => {
+      gone.delete(key);
+      const pin = pins.get(key);
+      if (pin) updatePin(pin, look);
+      else pins.set(key, addPin(live, key, look, !first));
     };
 
     for (const i of items) {
       if (i.label !== null) continue;
-      add(i.id, [i.lat, i.lng], pinElement("pin-dot"), 28, 28, 14, `${i.name}, цього дня завозу немає`, -1000, () => handlers.current.onPick(i.id));
+      draw(i.id, {
+        at: [i.lat, i.lng],
+        className: "pin-dot",
+        w: 28,
+        h: 28,
+        anchorY: 14,
+        label: `${i.name}, цього дня завозу немає`,
+        z: -1000,
+        act: () => handlers.current.onPick(i.id),
+      });
     }
 
     const place = (list: MapItem[], z: number) => list.map((i) => toPin(i, map.project([i.lat, i.lng], z), wide));
@@ -183,21 +219,44 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
       if (group.length === 1) {
         const p = group[0];
         const tone = p.item.selected ? " pin-selected" : p.item.quiet ? " pin-quiet" : "";
-        add(p.id, [p.item.lat, p.item.lng], pinElement(`pin${tone}`, p.text), p.w, p.h, p.h - 4, `${p.item.name}, ${p.item.label}`, p.item.selected ? 1000 : 0, () =>
-          handlers.current.onPick(p.id),
-        );
+        draw(p.id, {
+          at: [p.item.lat, p.item.lng],
+          className: `pin${tone}`,
+          text: p.text,
+          w: p.w,
+          h: p.h,
+          anchorY: p.h - 4,
+          label: `${p.item.name}, ${p.item.label}`,
+          z: p.item.selected ? 1000 : 0,
+          act: () => handlers.current.onPick(p.id),
+        });
         continue;
       }
       const members = group.map((p) => p.item);
       const bounds = L.latLngBounds(members.map((i) => [i.lat, i.lng] as [number, number]));
       const c = bounds.getCenter();
       const names = members.map((i) => i.name).join(", ");
-      add(members.map((i) => i.id).join(), [c.lat, c.lng], pinElement(`pin-group${members.some((i) => i.selected) ? " pin-selected" : ""}`, String(members.length)), 48, 48, 24, `Магазини поруч: ${names}. Наблизити`, 500, () => {
-        if (groupPins(place(members, MAX_ZOOM)).length === 1) return handlers.current.onInseparable(members.map((i) => i.id));
-        let z = map.getZoom() + 1;
-        while (z < MAX_ZOOM && groupPins(place(members, z)).length === 1) z++;
-        map.setView(c, z);
+      draw(members.map((i) => i.id).join(), {
+        at: [c.lat, c.lng],
+        className: members.some((i) => i.selected) ? "pin-group pin-selected" : "pin-group",
+        text: String(members.length),
+        w: 48,
+        h: 48,
+        anchorY: 24,
+        label: `Магазини поруч: ${names}. Наблизити`,
+        z: 500,
+        act: () => {
+          if (groupPins(place(members, MAX_ZOOM)).length === 1) return handlers.current.onInseparable(members.map((i) => i.id));
+          let z = map.getZoom() + 1;
+          while (z < MAX_ZOOM && groupPins(place(members, z)).length === 1) z++;
+          map.setView(c, z, motion());
+        },
       });
+    }
+
+    for (const key of gone) {
+      pins.get(key)?.marker.remove();
+      pins.delete(key);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, items, zoom, insets.left]);
@@ -205,8 +264,10 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
   useEffect(() => {
     if (!live || !position) return;
     const { L, map } = live;
+    const dot = document.createElement("span");
+    dot.className = "pin-me";
     const me = L.marker([position.lat, position.lng], {
-      icon: L.divIcon({ className: "pin-box", html: pinElement("pin-me"), iconSize: [44, 44], iconAnchor: [22, 22] }),
+      icon: L.divIcon({ className: "pin-box", html: dot, iconSize: [44, 44], iconAnchor: [22, 22] }),
       interactive: false,
       keyboard: false,
       zIndexOffset: -500,
