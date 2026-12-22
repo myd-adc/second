@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import Icon from "@/app/_components/Icon";
+import LinkIcon from "@/app/_components/LinkIcon";
 import StoreHeaderMap from "@/app/_components/StoreHeaderMap";
 import { useWeek } from "@/app/_components/WeekContext";
 import { routeHref } from "@/lib/geo";
@@ -50,7 +51,7 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
         <nav className="store-nav">
           <BackLink />
           <Link href={`/stores/${id}/edit`} className="icon-btn" aria-label="Редагувати магазин">
-            <Icon name="edit" />
+            <LinkIcon name="edit" />
           </Link>
         </nav>
         <header className="store-head">

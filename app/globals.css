@@ -1842,7 +1842,8 @@ textarea {
     animation: found 0.7s var(--ease) 2;
   }
 
-  .float-square[aria-busy="true"] .icon {
+  .float-square[aria-busy="true"] .icon,
+  .link-pending {
     animation: seek 0.9s ease-in-out infinite alternate;
   }
 
