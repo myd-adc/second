@@ -3,13 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "@/lib/supabase/env";
 
 // Next.js 16: `proxy.ts` replaces `middleware.ts`.
-// Refreshes the Supabase session cookies and gates every page behind login + the allow-list.
-
-const PUBLIC_PREFIXES = ["/login", "/auth", "/no-access"];
-
-function isPublic(pathname: string): boolean {
-  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
-}
+// Refreshes the Supabase session cookies and gates every page behind login.
 
 export async function proxy(request: NextRequest) {
   const { url, anonKey } = supabaseEnv();
@@ -50,26 +44,8 @@ export async function proxy(request: NextRequest) {
     return redirect;
   };
 
-  if (!user) {
-    return isPublic(pathname) ? response : redirectTo("/login");
-  }
-
-  // /auth/* (callback, sign-out) must work regardless of the allow-list
-  if (pathname === "/auth" || pathname.startsWith("/auth/")) return response;
-
-  const { data: allowed, error } = await supabase.rpc("is_allowed");
-  if (error) {
-    // transient outage: do NOT claim «немає в списку доступу» to an allowed user; let the page's own
-    // data load fail into the error boundary (an honest error screen)
-    console.error("proxy: is_allowed rpc failed", error);
-    return response;
-  }
-
-  if (allowed !== true) {
-    return pathname === "/no-access" ? response : redirectTo("/no-access");
-  }
-  if (pathname === "/login" || pathname === "/no-access") return redirectTo("/");
-  return response;
+  if (!user) return pathname === "/login" ? response : redirectTo("/login");
+  return pathname === "/login" ? redirectTo("/") : response;
 }
 
 export const config = {

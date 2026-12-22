@@ -1,14 +1,11 @@
 -- Local dev / e2e seed. Runs after migrations (supabase db reset).
-insert into public.allowed_emails (email) values ('test@example.com')
-  on conflict do nothing;
-
--- Seed auth user, shaped like a GoTrue-created user: confirmed email, empty (not NULL)
+-- Seed auth user, shaped like a GoTrue-created user (password: test-password): confirmed email, empty (not NULL)
 -- token strings and an email identity. The on_auth_user_created trigger creates its profile.
-insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at,
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   confirmation_token, recovery_token, email_change_token_new, email_change,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000',
-        'authenticated', 'authenticated', 'test@example.com', now(),
+        'authenticated', 'authenticated', 'test@example.com', extensions.crypt('test-password', extensions.gen_salt('bf')), now(),
         '', '', '', '',
         '{"provider":"email","providers":["email"]}', '{}', now(), now())
   on conflict (id) do nothing;

@@ -9,10 +9,10 @@ grant all on _res to anon, authenticated;
 insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at) values
   ('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-000000000000','authenticated','authenticated','a@rls.test', now()),
   ('22222222-2222-2222-2222-222222222222','00000000-0000-0000-0000-000000000000','authenticated','authenticated','b@rls.test', now()),
-  ('33333333-3333-3333-3333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','x@rls.test', now()),
+  ('33333333-3333-3333-3333-333333333333','00000000-0000-0000-0000-000000000000','authenticated','authenticated','x@rls.test', null),
   ('44444444-4444-4444-4444-444444444444','00000000-0000-0000-0000-000000000000','authenticated','authenticated','u@rls.test', null),
   ('55555555-5555-5555-5555-555555555555','00000000-0000-0000-0000-000000000000','authenticated','authenticated','n@rls.test', now());
-insert into public.allowed_emails (email) values ('a@rls.test'), ('b@rls.test'), ('u@rls.test');
+-- access = a confirmed account; nobody here is in allowed_emails, so these checks also prove it is not consulted
 
 -- helper: run statement as role/user; record pass if it behaves as expected
 create function pg_temp.act_as(uid text, em text) returns void language plpgsql as $$
@@ -49,14 +49,14 @@ grant all on _ctx to anon, authenticated;
 
 insert into _ctx select 'base', count(*)::text from public.stores;  -- pre-existing (seed) stores
 
--- (a) anon / non-allowed cannot call it
+-- (a) anon / unconfirmed X cannot call it
 set local role anon;
 select pg_temp.act_as(null, null);
 select pg_temp.expect('a1 anon cannot call save_store', $q$select public.save_store('{"name":"x"}'::jsonb)$q$, 'error');
 reset role;
 set local role authenticated;
 select pg_temp.act_as('33333333-3333-3333-3333-333333333333', 'x@rls.test');
-select pg_temp.expect('a2 non-allowed cannot call save_store', $q$select public.save_store('{"name":"x"}'::jsonb)$q$, 'error');
+select pg_temp.expect('a2 unconfirmed X cannot call save_store', $q$select public.save_store('{"name":"x"}'::jsonb)$q$, 'error');
 reset role;
 select pg_temp.expect('a3 nothing was created', $q$select 1 from public.stores where name = 'x'$q$, 'rows=0');
 
@@ -143,7 +143,7 @@ select pg_temp.expect('f1 anon cannot update existing store via save_store',
 reset role;
 set local role authenticated;
 select pg_temp.act_as('33333333-3333-3333-3333-333333333333', 'x@rls.test');
-select pg_temp.expect('f2 non-allowed cannot update existing store',
+select pg_temp.expect('f2 unconfirmed X cannot update existing store',
   $q$select public.save_store(('{"id":"' || (select v from _ctx where k='sid') || '","name":"hacked"}')::jsonb)$q$, 'error');
 reset role;
 select pg_temp.expect('f3 store untouched', $q$select 1 from public.stores where name='S'$q$, 'rows=1');

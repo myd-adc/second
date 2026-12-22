@@ -1,113 +1,87 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { signInWithEmail, verifyCodeAction, type LoginState, type VerifyState } from "./actions";
+import { MIN_PASSWORD } from "@/lib/auth-form";
+import { signInAction, signUpAction, type AuthState } from "./actions";
 
-const initial: LoginState = { status: "idle" };
-const initialVerify: VerifyState = { error: null };
-const CODE_LENGTH = 6;
+type Mode = "in" | "up";
+const initial: AuthState = { error: null };
+const TEXT = {
+  in: { title: "Вхід", lead: "Введи пошту й пароль.", submit: "Увійти", busy: "Входимо…", other: "Ще немає акаунта? Зареєструватися" },
+  up: { title: "Реєстрація", lead: "Вкажи пошту й придумай пароль. Листів не буде.", submit: "Зареєструватися", busy: "Реєструємо…", other: "Уже є акаунт? Увійти" },
+};
 
-function CodeStep({ email, onOtherEmail }: { email: string; onOtherEmail: () => void }) {
-  const [code, setCode] = useState("");
-  const [state, action, pending] = useActionState(verifyCodeAction, initialVerify);
-  const [resent, resend, resending] = useActionState(signInWithEmail, initial);
+type StepProps = {
+  mode: Mode;
+  email: string;
+  onEmail: (v: string) => void;
+  password: string;
+  onPassword: (v: string) => void;
+};
+
+// Fields are controlled: React clears uncontrolled ones after a failed action.
+function Step({ mode, email, onEmail, password, onPassword }: StepProps) {
+  const [state, action, pending] = useActionState(mode === "in" ? signInAction : signUpAction, initial);
+  const [shown, setShown] = useState(false);
+  const t = TEXT[mode];
   return (
     <>
-      <h1>Введи код</h1>
-      <p className="lead" role="status">
-        Надіслали 6 цифр на <span className="email">{email}</span>. Можна й просто відкрити посилання з листа.
-      </p>
+      <h1>{t.title}</h1>
+      <p className="lead">{t.lead}</p>
       <form action={action} className="stack">
-        <input type="hidden" name="email" value={email} />
-        <div className={state.error && !pending ? "code code-wrong" : "code"}>
-          <label htmlFor="token" className="visually-hidden">
-            Код з листа
-          </label>
-          {/* one real field, so that paste and autofill work; the cells only draw it */}
-          <input
-            id="token"
-            name="token"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{6}"
-            maxLength={CODE_LENGTH}
-            required
-            autoFocus
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          />
-          <div className="code-cells" aria-hidden="true">
-            {Array.from({ length: CODE_LENGTH }, (_, i) => (
-              <span key={i} className={i === Math.min(code.length, CODE_LENGTH - 1) ? "current" : undefined}>
-                {code[i]}
-              </span>
-            ))}
-          </div>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" required autoComplete="email" value={email} onChange={(e) => onEmail(e.target.value)} />
         </div>
+        <div className="field">
+          <label htmlFor="password">Пароль</label>
+          <input
+            id="password"
+            name="password"
+            type={shown ? "text" : "password"}
+            required
+            minLength={MIN_PASSWORD}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete={mode === "in" ? "current-password" : "new-password"}
+            aria-describedby={mode === "up" ? "password-hint" : undefined}
+            value={password}
+            onChange={(e) => onPassword(e.target.value)}
+          />
+          {mode === "up" && (
+            <p id="password-hint" className="hint">
+              Щонайменше {MIN_PASSWORD} символів. Запам’ятай його: відновити листом не вийде.
+            </p>
+          )}
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+          Показати пароль
+        </label>
         {state.error && !pending && (
           <p role="alert" className="error-text">
             {state.error}
           </p>
         )}
         <button type="submit" className="btn btn-solid" disabled={pending}>
-          {pending ? "Перевіряємо…" : "Увійти"}
+          {pending ? t.busy : t.submit}
         </button>
       </form>
-      <form action={resend} className="stack">
-        <input type="hidden" name="email" value={email} />
-        <button type="submit" className="btn" disabled={resending}>
-          {resending ? "Надсилаємо…" : "Надіслати новий код"}
-        </button>
-        {!resending && resent.status === "sent" && (
-          <p role="status" className="hint">
-            Надіслали новий код, попередній більше не діє.
-          </p>
-        )}
-        {!resending && resent.status === "error" && (
-          <p role="alert" className="error-text">
-            {resent.message}
-          </p>
-        )}
-      </form>
-      <button type="button" className="text-btn centered" onClick={onOtherEmail}>
-        Інша адреса
+    </>
+  );
+}
+
+export function LoginForm() {
+  const [mode, setMode] = useState<Mode>("in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  return (
+    <>
+      <Step key={mode} mode={mode} email={email} onEmail={setEmail} password={password} onPassword={setPassword} />
+      <button type="button" className="text-btn centered" onClick={() => setMode(mode === "in" ? "up" : "in")}>
+        {TEXT[mode].other}
       </button>
     </>
   );
-}
-
-function EmailStep({ linkFailed, onOtherEmail }: { linkFailed: boolean; onOtherEmail: () => void }) {
-  const [state, action, pending] = useActionState(signInWithEmail, initial);
-  if (state.status === "sent") return <CodeStep email={state.email} onOtherEmail={onOtherEmail} />;
-  return (
-    <>
-      <h1>Вхід</h1>
-      <p className="lead">Надішлемо код і посилання на пошту. Пароль не потрібен.</p>
-      <form action={action} className="stack">
-        {linkFailed && state.status === "idle" && (
-          <p role="alert" className="error-text">
-            Посилання не спрацювало. Надішли собі новий лист і введи код з нього.
-          </p>
-        )}
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" required autoComplete="email" />
-        </div>
-        {state.status === "error" && !pending && (
-          <p role="alert" className="error-text">
-            {state.message}
-          </p>
-        )}
-        <button type="submit" className="btn btn-solid" disabled={pending}>
-          {pending ? "Надсилаємо…" : "Отримати код"}
-        </button>
-      </form>
-    </>
-  );
-}
-
-export function LoginForm({ linkFailed }: { linkFailed: boolean }) {
-  const [attempt, setAttempt] = useState(0);
-  return <EmailStep key={attempt} linkFailed={linkFailed && attempt === 0} onOtherEmail={() => setAttempt((n) => n + 1)} />;
 }

@@ -1471,10 +1471,6 @@ textarea {
   margin-top: 6px;
 }
 
-.email {
-  overflow-wrap: anywhere;
-}
-
 .stack {
   display: grid;
   gap: 12px;
@@ -1492,44 +1488,6 @@ textarea {
 .page > .text-btn.centered {
   display: flex;
   margin: 8px auto;
-}
-
-.code {
-  position: relative;
-}
-
-.code input:not([type="hidden"], [type="checkbox"]) {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  height: 100%;
-  opacity: 0;
-}
-
-.code-cells {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.code-cells span {
-  display: grid;
-  place-items: center;
-  height: 60px;
-  border: 1px solid var(--field-line);
-  border-radius: var(--r-btn);
-  background: var(--raised);
-  font-size: 19px;
-  font-weight: 500;
-}
-
-.code input:focus + .code-cells .current {
-  outline: 2px solid var(--ink);
-  outline-offset: -1px;
-}
-
-.code-wrong .code-cells span {
-  border-color: var(--accent);
 }
 
 .fine {

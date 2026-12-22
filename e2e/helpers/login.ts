@@ -1,13 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { clearMailbox, waitForMagicLink } from "./mail";
 
-/** Real magic-link login in the SAME browser context (PKCE verifier cookie must be present). */
-export async function loginWithMagicLink(page: Page, email: string): Promise<void> {
-  await clearMailbox(email);
+/** Signs in as the seeded user (supabase/seed.sql). */
+export async function login(page: Page, email: string, password = "test-password"): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Отримати код" }).click();
-  await expect(page.getByRole("status")).toContainText("Надіслали 6 цифр");
-  const link = await waitForMagicLink(email);
-  await page.goto(link);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Увійти", exact: true }).click();
+  await expect(page).toHaveURL("/");
 }

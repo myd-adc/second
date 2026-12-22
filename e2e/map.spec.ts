@@ -1,14 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { loginWithMagicLink } from "./helpers/login";
-
-// local GoTrue allows one email per address per second (max_frequency in supabase/config.toml)
-test.beforeEach(async ({ page }) => {
-  await page.waitForTimeout(1500);
-});
+import { login } from "./helpers/login";
 
 test("pick a store's place by clicking the map, see it on the store page and when editing", async ({ page }) => {
   const name = `Тест Карта ${Date.now()}`;
-  await loginWithMagicLink(page, "test@example.com");
+  await login(page, "test@example.com");
   await expect(page).toHaveURL("/");
 
   await page.goto("/stores/new");
@@ -50,7 +45,7 @@ test.describe("stores map", () => {
 
   test("shows pins, a card for the chosen one, and where I am", async ({ page }) => {
     const name = `Тест Мітка ${Date.now()}`;
-    await loginWithMagicLink(page, "test@example.com");
+    await login(page, "test@example.com");
     await expect(page).toHaveURL("/");
 
     await page.goto("/stores/new");
@@ -91,7 +86,7 @@ test.describe("stores map", () => {
 });
 
 test("Enter in the address field searches instead of saving", async ({ page }) => {
-  await loginWithMagicLink(page, "test@example.com");
+  await login(page, "test@example.com");
   await expect(page).toHaveURL("/");
   await page.goto("/stores/new");
   await page.getByLabel("Назва", { exact: true }).fill("Не має зберегтися");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginWithMagicLink } from "./helpers/login";
+import { login } from "./helpers/login";
 
 const WEDNESDAY = 2; // 0 = Monday
 
@@ -21,7 +21,7 @@ function kyivDaysAgo(n: number): string {
 
 test("log in, create a store, mark a delivery, undo it from the home page and the journal", async ({ page }) => {
   const name = `Тест Секонд ${Date.now()}`;
-  await loginWithMagicLink(page, "test@example.com");
+  await login(page, "test@example.com");
   await expect(page).toHaveURL("/");
 
   await page.goto("/stores/new");
@@ -84,9 +84,8 @@ test("log in, create a store, mark a delivery, undo it from the home page and th
 });
 
 test("«Завозу не було» moves the forecast to the next date", async ({ page }) => {
-  await page.waitForTimeout(1500); // GoTrue: one email per address per second
   const name = `Тест Не було ${Date.now()}`;
-  await loginWithMagicLink(page, "test@example.com");
+  await login(page, "test@example.com");
   await expect(page).toHaveURL("/");
   await page.goto("/stores/new");
   await page.getByLabel("Назва", { exact: true }).fill(name);
