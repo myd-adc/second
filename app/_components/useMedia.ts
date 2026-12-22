@@ -2,6 +2,9 @@ import { useCallback, useSyncExternalStore } from "react";
 
 export const DESKTOP = "(min-width: 1024px)";
 
+/** For motion started from code; CSS has its own media query. */
+export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** null on the server and during hydration, when the screen is not known yet. */
 export function useMedia(query: string): boolean | null {
   const subscribe = useCallback(

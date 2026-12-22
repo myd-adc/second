@@ -18,6 +18,7 @@
   --shadow: 0 14px 36px rgb(0 0 0 / 0.2), 0 2px 6px rgb(0 0 0 / 0.1);
   --tiles: grayscale(0.9) contrast(0.5) brightness(1.36);
   --map-bg: #e9eaec;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --r-panel: 24px;
   --r-strip: 20px;
   --r-row: 16px;
@@ -307,12 +308,23 @@ button:disabled {
 }
 
 .strip {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   margin: 12px 0;
 }
 
+/* the dark square under the chosen day: one element, so it can slide from day to day */
+.day-thumb {
+  position: absolute;
+  inset: 0;
+  grid-area: 1 / 1 / 2 / 2;
+  border-radius: var(--r-btn);
+  background: var(--solid);
+}
+
 .day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -352,10 +364,6 @@ button:disabled {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.day[aria-current] {
-  background: var(--solid);
 }
 
 .day[aria-current] * {
@@ -451,10 +459,16 @@ button:disabled {
 }
 
 .row-more {
+  display: grid;
+}
+
+.row-more > div {
+  min-width: 0;
+  min-height: 0;
   padding: 0 16px 6px;
 }
 
-.row-more > .row-sub {
+.row-more > div > .row-sub {
   margin: 0 0 10px;
 }
 
@@ -1691,14 +1705,168 @@ textarea {
 @media (prefers-reduced-motion: no-preference) {
   .btn,
   .icon-btn,
-  .day {
+  .float-btn,
+  .float-square {
     transition:
       background-color 0.15s,
-      opacity 0.15s;
+      opacity 0.15s,
+      scale 0.15s var(--ease);
   }
 
   .btn:active:not(:disabled) {
-    scale: 0.98;
+    scale: 0.97;
+  }
+
+  .icon-btn:active,
+  .float-btn:active,
+  .float-square:active {
+    scale: 0.94;
+  }
+
+  .day-thumb {
+    transition: translate 0.32s var(--ease);
+  }
+
+  .day * {
+    transition: color 0.2s;
+  }
+
+  .day-count i {
+    transition: background-color 0.2s;
+  }
+
+  details > summary .icon,
+  .mark-panel > .text-btn .icon {
+    transition: rotate 0.2s var(--ease);
+  }
+
+  .rows > li,
+  .day-group h2,
+  .blank {
+    animation: rise 0.3s var(--ease) backwards;
+  }
+
+  .rows > li:nth-child(2) {
+    animation-delay: 0.03s;
+  }
+
+  .rows > li:nth-child(3) {
+    animation-delay: 0.06s;
+  }
+
+  .rows > li:nth-child(4) {
+    animation-delay: 0.09s;
+  }
+
+  .rows > li:nth-child(n + 5) {
+    animation-delay: 0.12s;
+  }
+
+  .rows .row-more {
+    animation: unfold 0.28s var(--ease);
+  }
+
+  /* clipped only while it unfolds: later the focus ring needs the room */
+  .rows .row-more > div {
+    animation: clip 0.28s;
+  }
+
+  .map-card {
+    animation: card-in 0.32s var(--ease);
+  }
+
+  .store-page .panel > * {
+    animation: fade 0.25s;
+  }
+
+  .pin-in,
+  .header-pin {
+    transform-origin: 50% 100%;
+    animation: pop 0.3s var(--ease);
+  }
+
+  .pin-group.pin-in,
+  .pin-dot.pin-in {
+    transform-origin: 50% 50%;
+  }
+
+  .pin-me {
+    animation: found 0.7s var(--ease) 2;
+  }
+
+  .float-square[aria-busy="true"] .icon {
+    animation: seek 0.9s ease-in-out infinite alternate;
+  }
+
+  .mark-fresh {
+    animation: fade 0.2s;
+  }
+
+  .mark-fresh .icon path {
+    stroke-dasharray: 20;
+    animation: draw 0.35s 0.08s var(--ease) backwards;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+
+@keyframes clip {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes found {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--me) 60%, transparent);
+  }
+}
+
+@keyframes seek {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 20;
   }
 }
 

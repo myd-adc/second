@@ -26,8 +26,11 @@ export default function DayStrip() {
     };
   }
 
+  const place = day === "all" ? 0 : week.days.findIndex((d) => d.date === day) + 1;
+
   return (
     <nav className="strip" aria-label="День завозу">
+      <span className="day-thumb" style={{ translate: `${place * 100}%` }} aria-hidden="true" />
       <a className="day" {...link("all")}>
         <span className="day-name">дні</span>
         <span className="day-num">Усі</span>

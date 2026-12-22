@@ -79,22 +79,24 @@ export default function DeliveryRow({ delivery: d, as = "item" }: { delivery: De
       )}
       {open && (
         <div className="row-more">
-          {!isToday && <p className="row-sub">Завезли вже сьогодні? Відміть:</p>}
-          <MarkControls
-            storeId={d.storeId}
-            mine={marks[d.storeId] ?? null}
-            // keep this row open: otherwise the next best store would open under the same finger
-            onStart={() => select({ id: d.storeId, date: d.date })}
-          />
-          <div className="row-links">
-            {store.lat !== null && store.lng !== null && (
-              <a href={routeHref(store.lat, store.lng)} target="_blank" rel="noopener noreferrer">
-                <Icon name="route" size={18} /> Маршрут
-              </a>
-            )}
-            <Link href={storeHref(d.storeId, params, week.today)}>
-              <Icon name="list" size={18} /> Години, графік, журнал
-            </Link>
+          <div>
+            {!isToday && <p className="row-sub">Завезли вже сьогодні? Відміть:</p>}
+            <MarkControls
+              storeId={d.storeId}
+              mine={marks[d.storeId] ?? null}
+              // keep this row open: otherwise the next best store would open under the same finger
+              onStart={() => select({ id: d.storeId, date: d.date })}
+            />
+            <div className="row-links">
+              {store.lat !== null && store.lng !== null && (
+                <a href={routeHref(store.lat, store.lng)} target="_blank" rel="noopener noreferrer">
+                  <Icon name="route" size={18} /> Маршрут
+                </a>
+              )}
+              <Link href={storeHref(d.storeId, params, week.today)}>
+                <Icon name="list" size={18} /> Години, графік, журнал
+              </Link>
+            </div>
           </div>
         </div>
       )}

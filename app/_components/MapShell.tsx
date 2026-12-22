@@ -14,7 +14,7 @@ import { useGeo } from "./GeoProvider";
 import Icon from "./Icon";
 import MarkControls from "./MarkControls";
 import StoresMap, { type Insets, type MapHandle, type MapItem, type MapMemory } from "./StoresMap";
-import { DESKTOP, useMedia } from "./useMedia";
+import { DESKTOP, reducedMotion, useMedia } from "./useMedia";
 import { useGoHome, useHomeParams, useWeek } from "./WeekContext";
 
 const WIDE: Insets = { left: 472, top: 140, right: 96, bottom: 72 };
@@ -84,7 +84,12 @@ export default function MapShell() {
     if (onlyIds && !onlyIds.includes(id)) setOnlyIds(null); // its row must be in the list
     select({ id, date });
     // on a wide screen the row may be scrolled out of the panel
-    requestAnimationFrame(() => document.getElementById(`row-${id}-${date}`)?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(async () => {
+      const row = document.getElementById(`row-${id}-${date}`);
+      if (!row) return;
+      await Promise.allSettled(row.getAnimations({ subtree: true }).map((a) => a.finished)); // its full height is known only once unfolded
+      row.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    });
   }
 
   function showOnly(ids: string[]) {
@@ -127,7 +132,7 @@ export default function MapShell() {
                 </button>
               </div>
             )}
-            <button type="button" className="float-square" aria-label="Де я" onClick={locate} disabled={status === "loading"}>
+            <button type="button" className="float-square" aria-label="Де я" aria-busy={status === "loading"} onClick={locate} disabled={status === "loading"}>
               <Icon name="locate" />
             </button>
           </div>
@@ -177,7 +182,7 @@ export default function MapShell() {
         ) : (
           !desktop &&
           selected && (
-            <section className="map-card map-card-row" aria-label="Обраний магазин">
+            <section key={selected.id} className="map-card map-card-row" aria-label="Обраний магазин">
               {card ? (
                 <DeliveryRow delivery={card} as="card" />
               ) : (

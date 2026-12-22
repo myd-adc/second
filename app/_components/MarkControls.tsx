@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { deleteDeliveryAction, markDeliveryAction } from "@/app/(map)/stores/[id]/actions";
 import { todayInKyiv } from "@/lib/schedule/today";
 import type { ISODate } from "@/lib/schedule/types";
+import Icon from "./Icon";
 
 type Props = {
   storeId: string;
@@ -50,8 +51,12 @@ export default function MarkControls({ storeId, mine, date = "", note = "", onSt
   return (
     <div className="mark">
       {mine ? (
-        <div className="mark-mine">
-          <span role="status">Твоя відмітка: {mine.happened ? "завіз був" : "завозу не було"}</span>
+        // «fresh» only right after the tap: an old mark must not replay its tick on every opening
+        <div className={saving === null ? "mark-mine" : "mark-mine mark-fresh"}>
+          <span className="with-icon">
+            <Icon name="check" size={18} />
+            <span role="status">Твоя відмітка: {mine.happened ? "завіз був" : "завозу не було"}</span>
+          </span>
           <button type="button" className="btn" disabled={pending} onClick={() => run(() => deleteDeliveryAction(storeId, mine.id))}>
             {pending ? "Скасовуємо…" : "Скасувати"}
           </button>

@@ -6,6 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import type { LatLng } from "@/lib/geo";
 import { groupPins, type Box } from "@/lib/map/group";
 import { createBaseMap, KYIV, MAX_ZOOM } from "./baseMap";
+import { reducedMotion } from "./useMedia";
 
 export type MapItem = {
   id: string;
@@ -72,6 +73,7 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [zoom, setZoom] = useState(0);
+  const drawn = useRef(new Set<string>());
   const handlers = useRef({ onPick, onInseparable, onTiles });
   useEffect(() => {
     handlers.current = { onPick, onInseparable, onTiles };
@@ -105,6 +107,7 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
     return () => {
       cancelled = true;
       made?.map.remove();
+      drawn.current = new Set();
       setLive(null);
     };
   }, [memory]);
@@ -144,8 +147,14 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
     // pins are rebuilt on every change: give the keyboard its place back
     const focused = document.activeElement?.closest<HTMLElement>(".pin-box")?.dataset.pin;
     pins.clearLayers();
+    // ...and for the same reason only pins that look new may animate, or all of them would blink on every tap
+    const before = drawn.current;
+    drawn.current = new Set();
 
     const add = (key: string, at: [number, number], el: HTMLElement, w: number, h: number, anchorY: number, label: string, z: number, act: () => void) => {
+      const look = `${key} ${el.className}`;
+      drawn.current.add(look);
+      if (!before.has(look)) el.classList.add("pin-in");
       const marker = L.marker(at, {
         icon: L.divIcon({ className: "pin-box", html: el, iconSize: [w, h], iconAnchor: [w / 2, anchorY] }),
         zIndexOffset: z,
@@ -211,7 +220,12 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
     ref,
     () => ({
       zoomBy: (n) => live?.map.setZoom(live.map.getZoom() + n),
-      flyTo: (p) => live?.map.setView([p.lat, p.lng], Math.max(live.map.getZoom(), 14)),
+      flyTo: (p) => {
+        if (!live) return;
+        const z = Math.max(live.map.getZoom(), 14);
+        if (reducedMotion()) live.map.setView([p.lat, p.lng], z, { animate: false });
+        else live.map.flyTo([p.lat, p.lng], z, { duration: 0.9 });
+      },
       retryTiles: () => live?.tiles.redraw(),
     }),
     [live],
