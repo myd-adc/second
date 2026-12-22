@@ -1035,6 +1035,14 @@ details[open] > summary .icon {
   margin-top: 24px;
 }
 
+.placeholder {
+  display: block;
+  height: 44px;
+  margin-top: 12px;
+  border-radius: var(--r-btn);
+  background: var(--raised);
+}
+
 .block-head {
   display: flex;
   align-items: baseline;
@@ -1814,7 +1822,8 @@ textarea {
     animation: fade var(--t-quick) var(--ease);
   }
 
-  .store-page .panel > * {
+  .store-page .panel > *,
+  .store-details {
     animation: fade var(--t-quick) var(--ease);
   }
 
@@ -1835,6 +1844,11 @@ textarea {
 
   .float-square[aria-busy="true"] .icon {
     animation: seek 0.9s ease-in-out infinite alternate;
+  }
+
+  /* late on purpose: a quick answer should not flash grey bars first */
+  .placeholder {
+    animation: fade var(--t-move) 150ms var(--ease) backwards;
   }
 
   .mark-fresh {

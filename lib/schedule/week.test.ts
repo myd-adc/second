@@ -57,6 +57,20 @@ describe("buildWeek", () => {
     expect(w.offWeek).toEqual([]);
   });
 
+  it("says when the next delivery falls on a day off, even beyond this week", () => {
+    const sundayOff = all().map((h) => (h.weekday === 6 ? { ...h, isClosed: true } : h));
+    const w = buildWeek(
+      [
+        store("off", { hours: sundayOff, rules: [weekly(6)] }),
+        store("far", { hours: sundayOff, rules: [{ ...weekly(6), rule: { kind: "every_n_weeks", weekday: 6, intervalWeeks: 2, anchorDate: "2027-01-03" } as unknown as Rule }] }),
+        store("on", { rules: [weekly(6)] }),
+        store("none"),
+      ],
+      NOW,
+    );
+    expect(Object.values(w.stores).map((s) => [s.id, s.nextDayOff])).toEqual([["off", true], ["far", true], ["on", false], ["none", false]]);
+  });
+
   it("an unscheduled «не було» adds no row", () => {
     const w = buildWeek([store("a", { rules: [weekly(4)], events: [{ date: TODAY, happened: false }] })], NOW);
     expect(day(w, TODAY).deliveries).toEqual([]);

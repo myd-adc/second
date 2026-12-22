@@ -18,13 +18,11 @@ type DbStoreRow = {
 
 const STORE_COLUMNS = "id, name, address, lat, lng, notes, created_by";
 
-async function withDetails(db: Db, stores: DbStoreRow[]): Promise<StoreWithDetails[]> {
-  const ids = stores.map((s) => s.id);
-  const [hours, rules, events] = await Promise.all([
-    fetchHours(db, ids),
-    fetchRules(db, ids),
-    fetchEvents(db, ids),
-  ]);
+function fetchDetails(db: Db, ids: string[]) {
+  return Promise.all([fetchHours(db, ids), fetchRules(db, ids), fetchEvents(db, ids)]);
+}
+
+function withDetails(stores: DbStoreRow[], [hours, rules, events]: Awaited<ReturnType<typeof fetchDetails>>): StoreWithDetails[] {
   return stores.map((s) => ({
     id: s.id,
     name: s.name,
@@ -46,17 +44,18 @@ export const listStores = cache(async (): Promise<StoreWithDetails[]> => {
     await db.from("stores").select(STORE_COLUMNS).order("name", { ascending: true }),
     "list stores",
   ) as DbStoreRow[];
-  return withDetails(db, rows);
+  return withDetails(rows, await fetchDetails(db, rows.map((s) => s.id)));
 });
 
 export async function getStore(id: string): Promise<StoreWithDetails | null> {
   const db = await getDb();
-  const row = unwrap(
-    await db.from("stores").select(STORE_COLUMNS).eq("id", id).maybeSingle(),
-    "load store",
-  ) as DbStoreRow | null;
-  if (!row) return null;
-  return (await withDetails(db, [row]))[0];
+  // the id is known up front, so nothing has to wait for the store's own row
+  const [res, details] = await Promise.all([
+    db.from("stores").select(STORE_COLUMNS).eq("id", id).maybeSingle(),
+    fetchDetails(db, [id]),
+  ]);
+  const row = unwrap(res, "load store") as DbStoreRow | null;
+  return row && withDetails([row], details)[0];
 }
 
 /** Creates or (with input.id) updates the store and replaces hours + rules atomically via RPC. */

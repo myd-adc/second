@@ -28,6 +28,8 @@ export type WeekStore = {
   lng: number | null;
   ruleLabel: string;
   nextDate: ISODate | null;
+  /** The next delivery falls on a day the store does not work. */
+  nextDayOff: boolean;
   today: DayStatus;
 };
 
@@ -100,6 +102,7 @@ export function buildWeek(input: StoreWithDetails[], now: Date): WeekView {
 
   for (const s of input) {
     const rules = activeRules(s);
+    const nextDate = upcomingDates(s, today, 1)[0]?.date ?? null;
     stores[s.id] = {
       id: s.id,
       name: s.name,
@@ -107,7 +110,8 @@ export function buildWeek(input: StoreWithDetails[], now: Date): WeekView {
       lat: s.lat,
       lng: s.lng,
       ruleLabel: rules.length === 0 ? NO_SCHEDULE : rules.map(ruleLabel).join("; "),
-      nextDate: upcomingDates(s, today, 1)[0]?.date ?? null,
+      nextDate,
+      nextDayOff: nextDate !== null && dayStatus(s.hours, nextDate, now).kind === "dayoff",
       today: dayStatus(s.hours, today, now),
     };
     all.push(...deliveriesOf(s, today, now));
