@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { deleteStoreAction } from "../actions";
 
-export default function DeleteStoreButton({ id }: { id: string }) {
+export default function DeleteStoreButton({ id, name }: { id: string; name: string }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -23,25 +23,29 @@ export default function DeleteStoreButton({ id }: { id: string }) {
   }
 
   return (
-    <div className="danger">
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+    <div className="delete">
       {confirming ? (
-        <div className="danger-row">
-          <button type="button" className="btn-danger" disabled={pending} onClick={remove}>
-            Точно видалити?
+        <>
+          <h2>Видалити «{name}»?</h2>
+          <p className="hint">Разом із ним зникнуть графік, години й журнал. Повернути не вийде.</p>
+          <div className="btn-row">
+          <button type="button" className="btn btn-danger" disabled={pending} onClick={remove}>
+            {pending ? "Видаляємо…" : "Точно видалити?"}
           </button>
           <button type="button" className="btn" disabled={pending} onClick={() => setConfirming(false)}>
-            Скасувати
+            Лишити
           </button>
-        </div>
+          </div>
+        </>
       ) : (
-        <button type="button" className="btn-danger-outline" onClick={() => setConfirming(true)}>
+        <button type="button" className="btn danger-text" onClick={() => setConfirming(true)}>
           Видалити магазин
         </button>
+      )}
+      {error && (
+        <p role="alert" className="error-text">
+          {error}
+        </p>
       )}
     </div>
   );

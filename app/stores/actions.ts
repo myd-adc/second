@@ -31,9 +31,7 @@ export async function saveStoreAction(_prev: ActionResult | null, formData: Form
     console.error("saveStoreAction failed", err);
     return { ok: false, error: SAVE_FAILED };
   }
-  revalidatePath("/");
-  revalidatePath("/stores");
-  revalidatePath(`/stores/${id}`);
+  revalidatePath("/", "layout");
   redirect(`/stores/${id}`);
 }
 
@@ -45,7 +43,6 @@ export async function deleteStoreAction(id: string): Promise<ActionResult> {
     console.error("deleteStoreAction failed", err);
     return { ok: false, error: DELETE_FAILED };
   }
-  revalidatePath("/");
-  revalidatePath("/stores");
+  revalidatePath("/", "layout");
   redirect("/stores");
 }

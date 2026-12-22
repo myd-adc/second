@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchUrl, parseNominatim, validateQuery } from "./geocode";
+import { buildSearchUrl, parseNominatim, splitLabel, validateQuery } from "./geocode";
 
 describe("validateQuery", () => {
   it("trims and accepts 3–200 chars", () => {
@@ -48,5 +48,16 @@ describe("parseNominatim", () => {
         { display_name: "out of range", lat: "91", lon: "0" },
       ]),
     ).toEqual([{ label: "ok", lat: 1, lng: 2 }]);
+  });
+});
+
+describe("splitLabel", () => {
+  it("puts street and number first and drops the postcode and country", () => {
+    expect(splitLabel("1, Хрещатик вулиця, Печерський район, Київ, 01001, Україна")).toEqual({
+      title: "Хрещатик вулиця, 1",
+      place: "Печерський район, Київ",
+    });
+    expect(splitLabel("Поділ, Київ, Україна")).toEqual({ title: "Поділ", place: "Київ" });
+    expect(splitLabel("Київ")).toEqual({ title: "Київ", place: "" });
   });
 });

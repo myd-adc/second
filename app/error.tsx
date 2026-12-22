@@ -2,13 +2,15 @@
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <main className="page notice">
-      <h1>Щось пішло не так</h1>
-      <p>Не вдалося завантажити дані. Перевір зв&apos;язок і спробуй ще раз.</p>
-      <button type="button" className="btn" onClick={reset}>
-        Спробувати ще раз
-      </button>
-      {error.digest && <p className="code">Код: {error.digest}</p>}
+    <main className="page narrow">
+      <h1>Не вдалося завантажити</h1>
+      <p className="lead">Перевір з’єднання і спробуй ще раз.</p>
+      <div className="btn-row">
+        <button type="button" className="btn btn-solid" onClick={reset}>
+          Спробувати ще раз
+        </button>
+      </div>
+      {error.digest && <p className="fine">Код помилки: {error.digest}</p>}
     </main>
   );
 }

@@ -23,8 +23,7 @@ export async function markDeliveryAction(
     console.error("markDeliveryAction failed", err);
     return { ok: false, error: "Не вдалося зберегти. Спробуй ще раз." };
   }
-  revalidatePath("/");
-  revalidatePath(`/stores/${parsed.value.storeId}`);
+  revalidatePath("/", "layout"); // the shared map lives in a layout
   return { ok: true };
 }
 
@@ -38,7 +37,6 @@ export async function deleteDeliveryAction(storeId: string, entryId: string): Pr
     console.error("deleteDeliveryAction failed", err);
     return { ok: false, error: "Не вдалося скасувати відмітку. Спробуй ще раз." };
   }
-  revalidatePath("/");
-  revalidatePath(`/stores/${parsed.value.storeId}`);
+  revalidatePath("/", "layout"); // the shared map lives in a layout
   return { ok: true };
 }

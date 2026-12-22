@@ -12,52 +12,101 @@ function nearestWednesdayKyiv(now = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
-test("log in, create a store, mark a delivery twice, see it on the home page", async ({ page }) => {
+function kyivDaysAgo(n: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(new Date());
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+test("log in, create a store, mark a delivery, undo it from the home page and the journal", async ({ page }) => {
   const name = `Тест Секонд ${Date.now()}`;
   await loginWithMagicLink(page, "test@example.com");
   await expect(page).toHaveURL("/");
 
   await page.goto("/stores/new");
-  await page.getByLabel("Назва *").fill(name);
-  await page.getByRole("button", { name: "+ Додати правило" }).click();
-  await page.getByLabel("Тип").selectOption("every_n_weeks");
-  await page.getByLabel("Раз на скільки тижнів (2–8)").fill("2");
-  await page.getByLabel("Опорна дата завозу").fill(nearestWednesdayKyiv());
-  await expect(page.getByText("день тижня: ср")).toBeVisible();
+  await page.getByLabel("Назва", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Додати графік" }).click();
+  await page.getByLabel("Як часто").selectOption("every_n_weeks");
+  await page.getByLabel(/Раз на скільки тижнів/).fill("2");
+  await page.getByLabel("Дата будь-якого завозу").fill(nearestWednesdayKyiv());
+  await expect(page.getByText(/^Наступні завози.*ср /)).toBeVisible();
   await page.getByRole("button", { name: "Зберегти" }).click();
 
   await expect(page).toHaveURL(/\/stores\/[0-9a-f-]{36}$/);
   const storeUrl = page.url();
   try {
     await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-    await expect(page.getByText("кожні 2 тижні")).toBeVisible();
+    await expect(page.getByText(/кожні 2 тижні/i)).toBeVisible();
+    // hours were left unknown: nothing is invented
+    await expect(page.getByText("Години на сьогодні невідомі")).toBeVisible();
 
-    const mark = page.getByRole("button", { name: "Завіз був" });
-    await mark.click();
-    await expect(page.getByRole("status")).toHaveText("Збережено");
-
-    // second tap, same day: updates the entry instead of failing on the unique constraint
-    await page.reload();
-    await page.getByRole("button", { name: "Завіз був" }).click();
-    await expect(page.getByRole("status")).toHaveText("Збережено");
-    await expect(page.locator(".mark-error")).toHaveCount(0);
-    await page.reload();
+    // a double tap must not create a second entry
     const entries = page.locator("ul.journal li");
+    await page.getByRole("button", { name: "Завіз був" }).dblclick();
+    await expect(page.getByText("Твоя відмітка: завіз був")).toBeVisible();
     await expect(entries).toHaveCount(1);
-    await expect(entries.first()).toContainText("(ти)");
-    await expect(entries.first()).toContainText("завіз був");
+    await expect(entries.first()).toContainText("Завіз був");
+    await expect(entries.first()).toContainText("ти");
+    await expect(page.getByText("Завіз сьогодні підтвердили")).toBeVisible();
 
+    // the home screen shows the confirmed delivery and can undo the mark in one tap
     await page.goto("/");
-    await expect(page.getByText(name)).toBeVisible();
+    const row = page.locator(".rows > li").filter({ hasText: name });
+    await expect(row).toContainText("завіз підтвердили");
+    const head = row.getByRole("button").first();
+    if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+    await row.getByRole("button", { name: "Скасувати" }).click();
+    await expect(row.getByText("завіз підтвердили")).toHaveCount(0);
 
-    // undo the mark: two-step «Скасувати» removes the own entry from the journal
+    // «Усі» still lists the store
+    await page.goto("/?day=all");
+    await expect(page.getByText(name).first()).toBeVisible();
+
+    // an entry for another date, with a note, is undone from the journal in two steps
     await page.goto(storeUrl);
-    await page.getByRole("button", { name: "Скасувати" }).click();
+    await expect(page.getByText("Ще немає відміток")).toBeVisible();
+    await page.getByRole("button", { name: "Інша дата або нотатка" }).click();
+    await page.getByLabel("Дата").fill(kyivDaysAgo(1));
+    await page.getByLabel(/^Нотатка/).fill("багато взуття");
+    await page.getByRole("button", { name: "Завозу не було" }).click();
+    await expect(entries.first()).toContainText("багато взуття");
+    await entries.first().getByRole("button", { name: /Скасувати відмітку/ }).click();
     await page.getByRole("button", { name: "Точно скасувати?" }).click();
-    await expect(page.getByText("ще немає відміток")).toBeVisible();
-    await expect(page.locator("ul.journal li")).toHaveCount(0);
+    await expect(entries).toHaveCount(0);
   } finally {
     // clean up through the UI so the suite is re-runnable against the same DB
+    await page.goto(`${storeUrl}/edit`);
+    await page.getByRole("button", { name: "Видалити магазин" }).click();
+    await page.getByRole("button", { name: "Точно видалити?" }).click();
+    await expect(page).toHaveURL(/\/stores$/);
+  }
+});
+
+test("«Завозу не було» moves the forecast to the next date", async ({ page }) => {
+  await page.waitForTimeout(1500); // GoTrue: one email per address per second
+  const name = `Тест Не було ${Date.now()}`;
+  await loginWithMagicLink(page, "test@example.com");
+  await expect(page).toHaveURL("/");
+  await page.goto("/stores/new");
+  await page.getByLabel("Назва", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Додати графік" }).click();
+  for (const day of ["Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця", "Субота", "Неділя"]) {
+    await page.getByRole("button", { name: day, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Зберегти" }).click();
+  await expect(page).toHaveURL(/\/stores\/[0-9a-f-]{36}$/);
+  const storeUrl = page.url();
+  try {
+    await expect(page.getByText("Завіз сьогодні", { exact: true }).last()).toBeVisible();
+    await page.goto("/");
+    const row = page.locator(".rows > li").filter({ hasText: name });
+    const head = row.getByRole("button").first();
+    if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+    await row.getByRole("button", { name: "Завозу не було" }).click();
+    await expect(row).toContainText("наступний завіз");
+    await expect(row).toContainText("завтра");
+  } finally {
     await page.goto(`${storeUrl}/edit`);
     await page.getByRole("button", { name: "Видалити магазин" }).click();
     await page.getByRole("button", { name: "Точно видалити?" }).click();

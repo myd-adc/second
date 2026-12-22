@@ -1,0 +1,24 @@
+import GeoProvider from "../_components/GeoProvider";
+import MapShell from "../_components/MapShell";
+import RefreshOnReturn from "../_components/RefreshOnReturn";
+import WeekProvider from "../_components/WeekContext";
+import { fetchMyTodayMarks } from "@/lib/db/events";
+import { listStores } from "@/lib/db/stores";
+import { buildWeek } from "@/lib/schedule/week";
+
+export const dynamic = "force-dynamic";
+
+/** The home screen and the store page share this layout, so the map survives going back and forth. */
+export default async function MapLayout({ children }: { children: React.ReactNode }) {
+  const [stores, marks] = await Promise.all([listStores(), fetchMyTodayMarks()]);
+  const week = buildWeek(stores, new Date());
+  return (
+    <GeoProvider>
+      <WeekProvider week={week} marks={marks}>
+        <MapShell />
+        {children}
+        <RefreshOnReturn today={week.today} />
+      </WeekProvider>
+    </GeoProvider>
+  );
+}

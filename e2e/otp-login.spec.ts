@@ -12,22 +12,22 @@ test("log in with the 6-digit code from the email instead of the link", async ({
   await clearMailbox(email);
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Отримати посилання" }).click();
-  await expect(page.getByRole("status")).toContainText("Перевір пошту");
+  await page.getByRole("button", { name: "Отримати код" }).click();
+  await expect(page.getByRole("status")).toContainText("Надіслали 6 цифр");
 
   const code = await waitForOtpCode(email);
-  await page.getByLabel("Або введи код з листа").fill(code);
-  await page.getByRole("button", { name: "Увійти з кодом" }).click();
+  await page.getByLabel("Код з листа").fill(code);
+  await page.getByRole("button", { name: "Увійти" }).click();
   await expect(page).toHaveURL("/");
 });
 
 test("a wrong code shows a generic error and stays on /login", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill("test@example.com");
-  await page.getByRole("button", { name: "Отримати посилання" }).click();
-  await expect(page.getByRole("status")).toContainText("Перевір пошту");
-  await page.getByLabel("Або введи код з листа").fill("000000");
-  await page.getByRole("button", { name: "Увійти з кодом" }).click();
+  await page.getByRole("button", { name: "Отримати код" }).click();
+  await expect(page.getByRole("status")).toContainText("Надіслали 6 цифр");
+  await page.getByLabel("Код з листа").fill("000000");
+  await page.getByRole("button", { name: "Увійти" }).click();
   await expect(page.getByText("Невірний або прострочений код").and(page.getByRole("alert"))).toHaveText("Невірний або прострочений код. Спробуй ще раз.");
   await expect(page).toHaveURL(/\/login$/);
 });

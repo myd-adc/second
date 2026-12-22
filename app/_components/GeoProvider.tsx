@@ -4,7 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { LatLng } from "@/lib/geo";
 
 type GeoStatus = "idle" | "loading" | "granted" | "denied";
-type GeoValue = { position: LatLng | null; status: GeoStatus; request: () => void };
+type GeoValue = {
+  position: LatLng | null;
+  status: GeoStatus;
+  /** Asks the browser; the callback gets the fresh position, or null when there is none. */
+  request: (done?: (p: LatLng | null) => void) => void;
+};
 
 const GeoContext = createContext<GeoValue>({ position: null, status: "idle", request: () => {} });
 
@@ -16,18 +21,24 @@ export default function GeoProvider({ children }: { children: React.ReactNode })
   const [position, setPosition] = useState<LatLng | null>(null);
   const [status, setStatus] = useState<GeoStatus>("idle");
 
-  const request = useCallback(() => {
+  const request = useCallback((done?: (p: LatLng | null) => void) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setStatus("denied");
+      done?.(null);
       return;
     }
     setStatus("loading");
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        setPosition({ lat: p.coords.latitude, lng: p.coords.longitude });
+        const at = { lat: p.coords.latitude, lng: p.coords.longitude };
+        setPosition(at);
         setStatus("granted");
+        done?.(at);
       },
-      () => setStatus("denied"),
+      () => {
+        setStatus("denied");
+        done?.(null);
+      },
       { maximumAge: 5 * 60_000, timeout: 10_000 },
     );
   }, []);

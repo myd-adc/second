@@ -16,3 +16,7 @@ export function formatDistance(km: number): string {
   if (km < 9.95) return `${(Math.round(km * 10) / 10).toFixed(1).replace(".", ",")} км`;
   return `${Math.round(km)} км`;
 }
+
+export function routeHref(lat: number, lng: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+}

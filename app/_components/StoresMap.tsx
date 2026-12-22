@@ -1,127 +1,221 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useRef } from "react";
-import type { Map as LeafletMapInstance, CircleMarker } from "leaflet";
-import { useGeo } from "./GeoProvider";
-import type { MapMarker } from "./mapMarkers";
+import type * as Leaflet from "leaflet";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { LatLng } from "@/lib/geo";
+import { groupPins, type Box } from "@/lib/map/group";
+import { createBaseMap, KYIV, MAX_ZOOM } from "./baseMap";
 
-const START: [number, number] = [50.4501, 30.5234]; // Kyiv, used only when there is nothing to fit
-const START_ZOOM = 11;
-const MAX_FIT_ZOOM = 16;
+export type MapItem = {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** null: a small dot, the store has no delivery on the shown day. */
+  label: string | null;
+  quiet: boolean;
+  selected: boolean;
+};
 
-/** Popup content as DOM nodes (textContent only) so store names can never inject markup. */
-function popupContent(m: MapMarker): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "map-popup";
-  const add = (tag: string, text: string, className?: string) => {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    if (className) el.className = className;
-    box.appendChild(el);
-    return el;
-  };
-  add("strong", m.name);
-  add("span", m.statusText);
-  add("span", m.deliveryText, m.deliveryToday ? "map-popup-today" : "map-popup-meta");
-  const link = add("a", "Відкрити магазин", "map-popup-link") as HTMLAnchorElement;
-  link.href = `/stores/${m.id}`;
-  return box;
+export type MapHandle = { zoomBy: (n: number) => void; flyTo: (p: LatLng) => void; retryTiles: () => void };
+export type Insets = { left: number; top: number; right: number; bottom: number };
+/** Where the map was left, so that switching to the list and back does not lose the place. */
+export type MapMemory = { current: { center: [number, number]; zoom: number } | null };
+
+type Props = {
+  items: MapItem[];
+  position: LatLng | null;
+  insets: Insets;
+  memory: MapMemory;
+  onPick: (id: string) => void;
+  onInseparable: (ids: string[]) => void;
+  onTiles: (ok: boolean) => void;
+  ref?: Ref<MapHandle>;
+};
+
+type Live = { L: typeof Leaflet; map: Leaflet.Map; tiles: Leaflet.TileLayer; pins: Leaflet.LayerGroup };
+type Pin = Box & { item: MapItem; text: string };
+
+const PILL_H = 47;
+const SELECTED_H = 56;
+let ruler: CanvasRenderingContext2D | null = null;
+
+function textWidth(text: string, px: number): number {
+  ruler ??= document.createElement("canvas").getContext("2d");
+  if (!ruler) return text.length * px * 0.6;
+  ruler.font = `500 ${px}px ${getComputedStyle(document.body).fontFamily}`;
+  return ruler.measureText(text).width;
 }
 
-export default function StoresMap({ markers }: { markers: MapMarker[] }) {
+/** Built from DOM nodes with textContent, so a store name can never inject markup. */
+function pinElement(className: string, text?: string): HTMLElement {
+  const el = document.createElement("span");
+  el.className = className;
+  if (text !== undefined) {
+    const label = document.createElement("span");
+    label.className = "pin-label";
+    label.textContent = text;
+    el.append(label);
+  }
+  return el;
+}
+
+function toPin(item: MapItem, at: Leaflet.Point, wide: boolean): Pin {
+  const text = item.selected && wide ? `${item.name}, ${item.label}` : item.label!;
+  const w = Math.min(280, Math.ceil(textWidth(text, item.selected ? 15 : 13)) + 28);
+  const h = item.selected ? SELECTED_H : PILL_H;
+  return { id: item.id, x: at.x - w / 2, y: at.y - h + 4, w, h, item, text };
+}
+
+export default function StoresMap({ items, position, insets, memory, onPick, onInseparable, onTiles, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const map = useRef<LeafletMapInstance | null>(null);
-  const me = useRef<CircleMarker | null>(null);
-  const leaflet = useRef<typeof import("leaflet") | null>(null);
-  const { position } = useGeo();
-  const positionRef = useRef(position);
-  // declared before the effects that call fit(), so they always see the latest position
+  const [live, setLive] = useState<Live | null>(null);
+  const [zoom, setZoom] = useState(0);
+  const handlers = useRef({ onPick, onInseparable, onTiles });
   useEffect(() => {
-    positionRef.current = position;
-  }, [position]);
+    handlers.current = { onPick, onInseparable, onTiles };
+  });
 
-  /** Blue «I am here» dot from the latest position (no-op until both the map and the position exist). */
-  function drawMe() {
-    const L = leaflet.current;
-    const m = map.current;
-    if (!L || !m) return;
-    me.current?.remove();
-    me.current = null;
-    const p = positionRef.current;
-    if (!p) return;
-    me.current = L.circleMarker([p.lat, p.lng], {
-      radius: 8,
-      color: "#ffffff",
-      weight: 3,
-      fillColor: "#2563eb",
-      fillOpacity: 1,
-    })
-      .bindTooltip("Ви тут")
-      .addTo(m);
-  }
-
-  function fit() {
-    const L = leaflet.current;
-    const m = map.current;
-    if (!L || !m) return;
-    const points: Array<[number, number]> = markers.map((x) => [x.lat, x.lng]);
-    const p = positionRef.current;
-    if (p) points.push([p.lat, p.lng]);
-    if (points.length === 0) return;
-    if (points.length === 1) m.setView(points[0], 15);
-    else m.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: MAX_FIT_ZOOM });
-  }
-
-  // Create the map and the store markers once (and again if the set of stores changes).
   useEffect(() => {
     let cancelled = false;
+    let made: Live | null = null;
     (async () => {
       const L = (await import("leaflet")).default;
+      await document.fonts?.ready; // pin widths are measured with the real font
       if (cancelled || !box.current) return;
-      leaflet.current = L;
-      const m = L.map(box.current, { scrollWheelZoom: false }).setView(START, START_ZOOM);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(m);
-      for (const mk of markers) {
-        const cls = ["map-dot", mk.openNow ? "map-dot-open" : "map-dot-closed", mk.deliveryToday ? "map-dot-today" : ""]
-          .filter(Boolean)
-          .join(" ");
-        L.marker([mk.lat, mk.lng], {
-          title: mk.name,
-          icon: L.divIcon({ className: cls, html: "<span></span>", iconSize: [26, 26], iconAnchor: [13, 13] }),
-        })
-          .bindPopup(popupContent(mk))
-          .addTo(m);
-      }
-      map.current = m;
-      drawMe(); // the position may have arrived before Leaflet finished loading
-      fit();
+      const { map, tiles } = createBaseMap(L, box.current, "full");
+      let loaded = false;
+      tiles.on("tileload", () => {
+        if (!loaded) handlers.current.onTiles(true);
+        loaded = true;
+      });
+      tiles.on("tileerror", () => {
+        if (!loaded) handlers.current.onTiles(false);
+      });
+      map.on("zoomend", () => setZoom(map.getZoom()));
+      map.on("moveend", () => {
+        const c = map.getCenter();
+        memory.current = { center: [c.lat, c.lng], zoom: map.getZoom() };
+      });
+      if (memory.current) map.setView(memory.current.center, memory.current.zoom, { animate: false });
+      made = { L, map, tiles, pins: L.layerGroup().addTo(map) };
+      setLive(made);
     })();
     return () => {
       cancelled = true;
-      map.current?.remove();
-      map.current = null;
-      me.current = null;
+      made?.map.remove();
+      setLive(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markers]);
+  }, [memory]);
 
-  // «Де я»: draw the dot, and widen the view to include it.
+  const padding = () => ({
+    paddingTopLeft: [insets.left, insets.top] as [number, number],
+    paddingBottomRight: [insets.right, insets.bottom] as [number, number],
+  });
+
+  // Bring the day's stores into view: at first, and later only when they are all outside.
+  const shown = items.filter((i) => i.label !== null);
+  const shownKey = shown.map((i) => i.id).sort().join();
+  const selected = items.find((i) => i.selected);
   useEffect(() => {
-    drawMe();
-    fit();
-  }, [position]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!live) return;
+    const { L, map } = live;
+    const points = (shown.length > 0 ? shown : items).map((i) => [i.lat, i.lng] as [number, number]);
+    if (points.length === 0) {
+      if (!memory.current) map.setView(KYIV, 11, { animate: false });
+      return;
+    }
+    if (memory.current && points.some((p) => map.getBounds().contains(p))) return;
+    map.fitBounds(L.latLngBounds(points), { ...padding(), maxZoom: 14, animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, shownKey]);
 
-  return (
-    <div
-      ref={box}
-      className="map map-stores"
-      role="application"
-      aria-label="Карта магазинів: зелена мітка — відкрито, сіра — зачинено"
-      data-testid="stores-map"
-    />
+  useEffect(() => {
+    if (!live || !selected || !memory.current) return;
+    live.map.panInside([selected.lat, selected.lng], padding());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, selected?.id]);
+
+  useEffect(() => {
+    if (!live || !memory.current) return;
+    const { L, map, pins } = live;
+    const wide = insets.left > 100;
+    // pins are rebuilt on every change: give the keyboard its place back
+    const focused = document.activeElement?.closest<HTMLElement>(".pin-box")?.dataset.pin;
+    pins.clearLayers();
+
+    const add = (key: string, at: [number, number], el: HTMLElement, w: number, h: number, anchorY: number, label: string, z: number, act: () => void) => {
+      const marker = L.marker(at, {
+        icon: L.divIcon({ className: "pin-box", html: el, iconSize: [w, h], iconAnchor: [w / 2, anchorY] }),
+        zIndexOffset: z,
+        riseOnHover: true,
+      });
+      marker.on("click", act).addTo(pins);
+      const node = marker.getElement();
+      if (!node) return;
+      node.setAttribute("aria-label", label);
+      node.dataset.pin = key;
+      node.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        act();
+      });
+      if (key === focused) node.focus({ preventScroll: true });
+    };
+
+    for (const i of items) {
+      if (i.label !== null) continue;
+      add(i.id, [i.lat, i.lng], pinElement("pin-dot"), 28, 28, 14, `${i.name}, цього дня завозу немає`, -1000, () => handlers.current.onPick(i.id));
+    }
+
+    const place = (list: MapItem[], z: number) => list.map((i) => toPin(i, map.project([i.lat, i.lng], z), wide));
+    for (const group of groupPins(place(items.filter((i) => i.label !== null), map.getZoom()))) {
+      if (group.length === 1) {
+        const p = group[0];
+        const tone = p.item.selected ? " pin-selected" : p.item.quiet ? " pin-quiet" : "";
+        add(p.id, [p.item.lat, p.item.lng], pinElement(`pin${tone}`, p.text), p.w, p.h, p.h - 4, `${p.item.name}, ${p.item.label}`, p.item.selected ? 1000 : 0, () =>
+          handlers.current.onPick(p.id),
+        );
+        continue;
+      }
+      const members = group.map((p) => p.item);
+      const bounds = L.latLngBounds(members.map((i) => [i.lat, i.lng] as [number, number]));
+      const c = bounds.getCenter();
+      const names = members.map((i) => i.name).join(", ");
+      add(members.map((i) => i.id).join(), [c.lat, c.lng], pinElement(`pin-group${members.some((i) => i.selected) ? " pin-selected" : ""}`, String(members.length)), 48, 48, 24, `Магазини поруч: ${names}. Наблизити`, 500, () => {
+        if (groupPins(place(members, MAX_ZOOM)).length === 1) return handlers.current.onInseparable(members.map((i) => i.id));
+        let z = map.getZoom() + 1;
+        while (z < MAX_ZOOM && groupPins(place(members, z)).length === 1) z++;
+        map.setView(c, z);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, items, zoom, insets.left]);
+
+  useEffect(() => {
+    if (!live || !position) return;
+    const { L, map } = live;
+    const me = L.marker([position.lat, position.lng], {
+      icon: L.divIcon({ className: "pin-box", html: pinElement("pin-me"), iconSize: [44, 44], iconAnchor: [22, 22] }),
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: -500,
+    }).addTo(map);
+    return () => {
+      me.remove();
+    };
+  }, [live, position]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      zoomBy: (n) => live?.map.setZoom(live.map.getZoom() + n),
+      flyTo: (p) => live?.map.setView([p.lat, p.lng], Math.max(live.map.getZoom(), 14)),
+      retryTiles: () => live?.tiles.redraw(),
+    }),
+    [live],
   );
+
+  return <div ref={box} className="map-canvas" role="region" aria-label="Карта магазинів" data-testid="stores-map" />;
 }

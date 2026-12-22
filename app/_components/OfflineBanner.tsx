@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Icon from "./Icon";
 
 export default function OfflineBanner() {
   const [online, setOnline] = useState(true);
@@ -19,7 +20,8 @@ export default function OfflineBanner() {
   if (online) return null;
   return (
     <div role="status" className="offline">
-      Немає зв&apos;язку, дані можуть бути несвіжі
+      <Icon name="offline" />
+      Немає мережі. Дані можуть бути несвіжі, відмітки зараз не збережуться.
     </div>
   );
 }

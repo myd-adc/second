@@ -1,17 +1,22 @@
 "use client";
 
 import { useId, useState } from "react";
-import LeafletMap from "@/app/_components/LeafletMap";
+import { createPortal } from "react-dom";
+import Icon from "@/app/_components/Icon";
+import { DESKTOP, useMedia } from "@/app/_components/useMedia";
 import { formatCoordinates, parseCoordinates } from "@/lib/coordinates";
-import type { GeocodeResult } from "@/lib/geocode";
+import { splitLabel, type GeocodeResult } from "@/lib/geocode";
 import { searchAddressAction } from "../geocode-action";
+import PickerMap from "./PickerMap";
 
 type Props = {
-  /** The address typed in the form: it is what «Знайти на карті» searches for. */
   address: string;
+  onAddress: (address: string) => void;
   /** Raw "lat, lng" text kept in the form state (empty = no place). */
   coordinates: string;
-  onChange: (coordinates: string) => void;
+  onCoordinates: (coordinates: string) => void;
+  /** Where the map goes on a wide screen: behind the form panel. */
+  slot: HTMLElement | null;
 };
 
 type Search =
@@ -20,13 +25,27 @@ type Search =
   | { phase: "found"; results: GeocodeResult[] }
   | { phase: "error"; message: string };
 
-export default function LocationPicker({ address, coordinates, onChange }: Props) {
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
+export default function LocationPicker({ address, onAddress, coordinates, onCoordinates, slot }: Props) {
   const uid = useId();
+  const desktop = useMedia(DESKTOP);
   const [search, setSearch] = useState<Search>({ phase: "idle" });
+  const [undo, setUndo] = useState<string | null>(null);
+  // the address the pin was last checked against
+  const [checkedAddress, setCheckedAddress] = useState(address.trim());
   const parsed = parseCoordinates(coordinates);
   const point = parsed !== null && parsed !== "invalid" ? parsed : null;
+  const stale = point !== null && address.trim() !== checkedAddress;
+
+  function place(next: string, previous: string | null) {
+    onCoordinates(next);
+    setUndo(previous);
+    setCheckedAddress(address.trim());
+  }
 
   async function find() {
+    if (search.phase === "loading") return;
     setSearch({ phase: "loading" });
     try {
       const res = await searchAddressAction(address);
@@ -36,70 +55,115 @@ export default function LocationPicker({ address, coordinates, onChange }: Props
     }
   }
 
-  function choose(r: GeocodeResult) {
-    onChange(formatCoordinates(r.lat, r.lng));
-    setSearch({ phase: "idle" });
-  }
+  const map = desktop !== null && (
+    <PickerMap
+      lat={point?.lat ?? null}
+      lng={point?.lng ?? null}
+      wide={desktop}
+      onPlace={(lat, lng) => place(formatCoordinates(round(lat), round(lng)), null)}
+      onDrag={(lat, lng) => place(formatCoordinates(round(lat), round(lng)), coordinates)}
+    />
+  );
 
   return (
-    <fieldset className="field location">
-      <legend>Місце на карті</legend>
-      <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"}>
-        📍 Знайти на карті за адресою
-      </button>
-      <span className="row-meta">
-        Введи адресу вище й натисни кнопку. Потім можна клікнути на карті або перетягнути маркер, щоб уточнити.
-      </span>
-
-      <div role="status" aria-live="polite">
-        {search.phase === "loading" && <p className="row-meta">Шукаю…</p>}
-        {search.phase === "error" && <p className="form-error">{search.message}</p>}
-        {search.phase === "found" && search.results.length === 0 && (
-          <p className="row-meta">Нічого не знайдено. Уточни адресу (місто, вулиця, номер) або клікни на карті.</p>
+    <>
+      <div className="field">
+        <label htmlFor={`${uid}-address`}>Адреса</label>
+        <div className="input-row">
+          <input
+            id={`${uid}-address`}
+            type="text"
+            enterKeyHint="search"
+            maxLength={300}
+            value={address}
+            onChange={(e) => onAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault(); // Enter looks the address up instead of saving the store
+              void find();
+            }}
+          />
+          <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"}>
+            {search.phase === "loading" ? "Шукаємо…" : "Знайти"}
+          </button>
+        </div>
+        <div role="status">
+          {search.phase === "error" && <p className="error-text">{search.message}</p>}
+          {search.phase === "found" && search.results.length === 0 && (
+            <p className="hint">Нічого не знайдено. Уточни місто, вулицю й номер або постав мітку на карті.</p>
+          )}
+        </div>
+        {search.phase === "found" && search.results.length > 0 && (
+          <ul className="geo-results">
+            {search.results.map((r) => {
+              const { title, place: where } = splitLabel(r.label);
+              const value = formatCoordinates(r.lat, r.lng);
+              return (
+                <li key={r.label + value}>
+                  <button type="button" aria-pressed={coordinates === value} onClick={() => place(value, null)}>
+                    <span>
+                      {title}
+                      <small>{where}</small>
+                    </span>
+                    {coordinates === value && <Icon name="check" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
-      {search.phase === "found" && search.results.length > 0 && (
-        <ul className="plain geo-results">
-          {search.results.map((r) => (
-            <li key={`${r.lat},${r.lng}`}>
-              <button type="button" className="btn geo-result" onClick={() => choose(r)}>
-                {r.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
 
-      <LeafletMap
-        lat={point?.lat ?? null}
-        lng={point?.lng ?? null}
-        onPick={(lat, lng) => onChange(formatCoordinates(lat, lng))}
-        label="Карта: клікни, щоб поставити маркер магазину"
-      />
-
-      {point && (
-        <p className="row-meta">
-          Місце вибрано ({coordinates.trim()}){" "}
-          <button type="button" className="link-btn" onClick={() => onChange("")}>
-            Прибрати
-          </button>
+      <div className="field">
+        {desktop ? slot && createPortal(map, slot) : <div className="picker-slot">{map}</div>}
+        {stale && (
+          <p className="notice-line" role="status">
+            <span className="with-icon">
+              <Icon name="alert" size={18} /> Адресу змінено, перевір мітку
+            </span>
+            <button type="button" className="text-btn" onClick={() => setCheckedAddress(address.trim())}>
+              Мітка правильна
+            </button>
+          </p>
+        )}
+        <p className="hint" role="status">
+          {point ? "Перетягни мітку, якщо місце неточне" : "Знайди адресу або постав мітку на карті"}
         </p>
-      )}
-
-      <details>
-        <summary>Ввести координати вручну</summary>
-        <label htmlFor={`${uid}-coords`}>Координати (широта, довгота)</label>
-        <input
-          id={`${uid}-coords`}
-          type="text"
-          inputMode="text"
-          autoComplete="off"
-          placeholder="50.4501, 30.5234"
-          value={coordinates}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {parsed === "invalid" && <span className="form-error">Формат: 50.4501, 30.5234 (через крапку)</span>}
-      </details>
-    </fieldset>
+        <div className="link-row">
+          {undo !== null && (
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                onCoordinates(undo);
+                setUndo(null);
+              }}
+            >
+              Повернути
+            </button>
+          )}
+          {point && (
+            <button type="button" className="text-btn" onClick={() => place("", coordinates)}>
+              Прибрати мітку
+            </button>
+          )}
+        </div>
+        <details className="more">
+          <summary>
+            Ввести координати <Icon name="chevron" size={18} />
+          </summary>
+          <label htmlFor={`${uid}-coords`}>Широта, довгота</label>
+          <input
+            id={`${uid}-coords`}
+            type="text"
+            autoComplete="off"
+            placeholder="50.4501, 30.5234"
+            value={coordinates}
+            onChange={(e) => onCoordinates(e.target.value)}
+          />
+          {parsed === "invalid" && <p className="error-text">Потрібні два числа через кому: 50.4501, 30.5234</p>}
+        </details>
+      </div>
+    </>
   );
 }

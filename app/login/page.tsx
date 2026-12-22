@@ -7,10 +7,9 @@ export default async function LoginPage({
 }) {
   const { error } = await searchParams;
   return (
-    <main>
-      <h1>Вхід</h1>
-      {error && <p role="alert">Не вдалося увійти. Спробуй ще раз. Якщо відкриваєш лист в іншій програмі — введи код з листа.</p>}
-      <LoginForm />
+    <main className="page narrow">
+      <p className="brand">Завози в секондах</p>
+      <LoginForm linkFailed={!!error} />
     </main>
   );
 }

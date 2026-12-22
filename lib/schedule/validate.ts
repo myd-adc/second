@@ -23,6 +23,7 @@ export function validateRule(input: unknown): RuleResult {
 
   switch (o.kind) {
     case "weekly":
+      if (o.weekday === undefined) return fail("Вибери день завозу");
       if (!isWeekday(o.weekday)) return fail("Некоректний день тижня");
       return { ok: true, rule: { kind: "weekly", weekday: o.weekday } };
     case "every_n_weeks": {

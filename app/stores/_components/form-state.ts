@@ -2,15 +2,19 @@ import { formatCoordinates, parseCoordinates } from "@/lib/coordinates";
 import type { StoreWithDetails } from "@/lib/db/types";
 import { weekdayOf } from "@/lib/schedule/dates";
 import type { ISODate } from "@/lib/schedule/types";
+import { upcomingDates } from "@/lib/schedule/upcoming";
+import { validateRule } from "@/lib/schedule/validate";
 
 export type RuleKind = "weekly" | "every_n_weeks" | "monthly_nth" | "irregular";
 
-export type HoursState = { closed: boolean; opens: string; closes: string };
+export type HoursMode = "open" | "closed" | "unknown";
+export type HoursState = { mode: HoursMode; opens: string; closes: string };
 
 export type RuleState = {
   key: string; // client-only React key
   kind: RuleKind;
-  weekday: number;
+  weekdays: number[]; // weekly: saved as one rule per day
+  weekday: number; // monthly_nth
   intervalWeeks: string;
   anchorDate: string;
   nth: string; // "1" | "2" | "3" | "4" | "-1"
@@ -29,7 +33,7 @@ export type FormState = {
   rules: RuleState[];
 };
 
-const DEFAULT_HOURS: HoursState = { closed: false, opens: "10:00", closes: "19:00" };
+const UNKNOWN: HoursState = { mode: "unknown", opens: "", closes: "" };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function emptyFormState(): FormState {
@@ -38,7 +42,7 @@ export function emptyFormState(): FormState {
     address: "",
     notes: "",
     coordinates: "",
-    hours: Array.from({ length: 7 }, () => ({ ...DEFAULT_HOURS })),
+    hours: Array.from({ length: 7 }, () => ({ ...UNKNOWN })),
     rules: [],
   };
 }
@@ -47,6 +51,7 @@ export function newRuleState(today: ISODate, key: string): RuleState {
   return {
     key,
     kind: "weekly",
+    weekdays: [],
     weekday: 0,
     intervalWeeks: "2",
     anchorDate: today,
@@ -57,21 +62,32 @@ export function newRuleState(today: ISODate, key: string): RuleState {
   };
 }
 
-/** Edit page: every weekday without a stored row falls back to the new-store default (open 10:00-19:00). */
+/** Weekly rules that differ only by the day share one editor; toPayload splits them again. */
+function mergeWeekly(rules: RuleState[]): RuleState[] {
+  const out: RuleState[] = [];
+  for (const r of rules) {
+    const same = r.kind === "weekly"
+      ? out.find((o) => o.kind === "weekly" && o.timeOfDay === r.timeOfDay && o.note === r.note && o.isActive === r.isActive)
+      : undefined;
+    if (same) same.weekdays = [...new Set([...same.weekdays, ...r.weekdays])];
+    else out.push(r);
+  }
+  return out;
+}
+
+/** Edit page: a weekday without a stored row has unknown hours. */
 export function formStateFromStore(store: StoreWithDetails): FormState {
   const hours = Array.from({ length: 7 }, (_, weekday): HoursState => {
     const h = store.hours.find((x) => x.weekday === weekday);
-    if (!h) return { ...DEFAULT_HOURS };
-    if (h.isClosed || h.opens === null || h.closes === null) {
-      return { closed: h.isClosed, opens: h.opens ?? DEFAULT_HOURS.opens, closes: h.closes ?? DEFAULT_HOURS.closes };
-    }
-    return { closed: false, opens: h.opens, closes: h.closes };
+    if (h?.isClosed) return { ...UNKNOWN, mode: "closed" };
+    if (!h || h.opens === null || h.closes === null) return { ...UNKNOWN };
+    return { mode: "open", opens: h.opens, closes: h.closes };
   });
   const rules = store.rules.map((r, i): RuleState => {
     const base = { ...newRuleState("", `r${i}`), kind: r.rule.kind, isActive: r.isActive, timeOfDay: r.timeOfDay ?? "", note: r.note };
     switch (r.rule.kind) {
       case "weekly":
-        return { ...base, weekday: r.rule.weekday };
+        return { ...base, weekdays: [r.rule.weekday] };
       case "every_n_weeks":
         return { ...base, weekday: r.rule.weekday, intervalWeeks: String(r.rule.intervalWeeks), anchorDate: r.rule.anchorDate };
       case "monthly_nth":
@@ -87,27 +103,43 @@ export function formStateFromStore(store: StoreWithDetails): FormState {
     notes: store.notes ?? "",
     coordinates: formatCoordinates(store.lat, store.lng),
     hours,
-    rules,
+    rules: mergeWeekly(rules),
   };
 }
 
-function ruleToPayload(r: RuleState): unknown {
+function rulesToPayload(r: RuleState): unknown[] {
   switch (r.kind) {
     case "weekly":
-      return { kind: "weekly", weekday: r.weekday };
+      // no days: one rule without a weekday, which the server turns into a visible error
+      return r.weekdays.length === 0
+        ? [{ kind: "weekly" }]
+        : [...r.weekdays].sort((a, b) => a - b).map((weekday) => ({ kind: "weekly", weekday }));
     case "every_n_weeks":
-      return {
+      return [{
         kind: "every_n_weeks",
         // derived from the anchor; 0 as a harmless fallback so the anchor error is what the user sees
         weekday: ISO.test(r.anchorDate) ? weekdayOf(r.anchorDate) : 0,
         intervalWeeks: r.intervalWeeks.trim() === "" ? null : Number(r.intervalWeeks),
         anchorDate: r.anchorDate,
-      };
+      }];
     case "monthly_nth":
-      return { kind: "monthly_nth", weekday: r.weekday, nth: Number(r.nth) };
+      return [{ kind: "monthly_nth", weekday: r.weekday, nth: Number(r.nth) }];
     case "irregular":
-      return { kind: "irregular" };
+      return [{ kind: "irregular" }];
   }
+}
+
+const PREVIEW_COUNT = 4;
+
+/** The next dates these rules would give; unfinished rules are skipped. */
+export function previewDates(rules: RuleState[], today: ISODate): ISODate[] {
+  const valid = rules.filter((r) => r.isActive).flatMap((r) =>
+    rulesToPayload(r).flatMap((raw) => {
+      const v = validateRule(raw);
+      return v.ok ? [{ id: r.key, rule: v.rule, isActive: true, timeOfDay: null, note: "" }] : [];
+    }),
+  );
+  return upcomingDates({ rules: valid, events: [] }, today, PREVIEW_COUNT).map((u) => u.date);
 }
 
 /** Serialisable object for the hidden `payload` field; the server re-validates everything. */
@@ -122,17 +154,19 @@ export function toPayload(s: FormState): Record<string, unknown> {
     lng: coords === null || coords === "invalid" ? null : coords.lng,
     // the server turns this into a visible validation error instead of silently dropping the text
     ...(coords === "invalid" ? { coordinatesInvalid: true } : {}),
-    hours: s.hours.map((h, weekday) => ({
-      weekday,
-      isClosed: h.closed,
-      opens: h.closed ? null : h.opens,
-      closes: h.closed ? null : h.closes,
-    })),
-    rules: s.rules.map((r) => ({
-      rule: ruleToPayload(r),
-      isActive: r.isActive,
-      timeOfDay: r.timeOfDay === "" ? null : r.timeOfDay,
-      note: r.note,
-    })),
+    // «невідомо» = no row for that day
+    hours: s.hours.flatMap((h, weekday) => {
+      if (h.mode === "unknown") return [];
+      const open = h.mode === "open";
+      return [{ weekday, isClosed: !open, opens: open ? h.opens : null, closes: open ? h.closes : null }];
+    }),
+    rules: s.rules.flatMap((r) =>
+      rulesToPayload(r).map((rule) => ({
+        rule,
+        isActive: r.isActive,
+        timeOfDay: r.timeOfDay === "" ? null : r.timeOfDay,
+        note: r.note,
+      })),
+    ),
   };
 }

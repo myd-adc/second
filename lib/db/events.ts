@@ -35,6 +35,24 @@ export async function fetchEvents(db: Db, storeIds: string[]): Promise<Map<strin
   return out;
 }
 
+export type MyMarks = Record<string, { id: string; happened: boolean }>;
+
+/** The signed-in user's own marks for today, by store: what the home screen can undo. */
+export async function fetchMyTodayMarks(): Promise<MyMarks> {
+  const db = await getDb();
+  const { data, error } = await db.auth.getUser();
+  if (error || !data.user) throw new Error(`load my marks: not signed in${error ? ` (${error.message})` : ""}`);
+  const rows = unwrap(
+    await db
+      .from("delivery_events")
+      .select("id, store_id, happened")
+      .eq("date", todayInKyiv(new Date()))
+      .eq("reported_by", data.user.id),
+    "load my marks",
+  ) as Array<{ id: string; store_id: string; happened: boolean }>;
+  return Object.fromEntries(rows.map((r) => [r.store_id, { id: r.id, happened: r.happened }]));
+}
+
 /** Upsert the signed-in user's report for (store, date). */
 export async function markDelivery(
   storeId: string,

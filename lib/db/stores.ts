@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getDb, unwrap, type Db } from "./client";
 import { fetchEvents } from "./events";
 import { fetchHours } from "./hours";
@@ -38,14 +39,15 @@ async function withDetails(db: Db, stores: DbStoreRow[]): Promise<StoreWithDetai
   }));
 }
 
-export async function listStores(): Promise<StoreWithDetails[]> {
+/** Cached per request: the map layout and the page inside it both need the list. */
+export const listStores = cache(async (): Promise<StoreWithDetails[]> => {
   const db = await getDb();
   const rows = unwrap(
     await db.from("stores").select(STORE_COLUMNS).order("name", { ascending: true }),
     "list stores",
   ) as DbStoreRow[];
   return withDetails(db, rows);
-}
+});
 
 export async function getStore(id: string): Promise<StoreWithDetails | null> {
   const db = await getDb();

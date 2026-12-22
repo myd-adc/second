@@ -12,31 +12,31 @@ test("pick a store's place by clicking the map, see it on the store page and whe
   await expect(page).toHaveURL("/");
 
   await page.goto("/stores/new");
-  await page.getByLabel("Назва *").fill(name);
+  await page.getByLabel("Назва", { exact: true }).fill(name);
   const map = page.locator(".leaflet-container");
   await expect(map).toBeVisible();
-  await expect(page.getByText("Місце вибрано")).toHaveCount(0);
-  await map.click({ position: { x: 150, y: 110 } });
-  await expect(page.getByText("Місце вибрано")).toBeVisible();
+  await expect(page.getByText("Магазин тут")).toHaveCount(0);
+  await map.click({ position: { x: 900, y: 450 } });
+  await expect(page.getByText("Магазин тут")).toBeVisible();
   await page.getByRole("button", { name: "Зберегти" }).click();
 
   await expect(page).toHaveURL(/\/stores\/[0-9a-f-]{36}$/);
   const storeUrl = page.url();
   try {
-    await expect(page.locator(".leaflet-container")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Відкрити в картах" })).toHaveAttribute(
+    await expect(page.getByTestId("stores-map").locator(".pin-selected")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Маршрут" })).toHaveAttribute(
       "href",
-      /query=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/,
+      /destination=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/,
     );
 
     // the place is prefilled when editing, and can be removed
     await page.goto(`${storeUrl}/edit`);
-    await expect(page.getByText("Місце вибрано")).toBeVisible();
-    await page.getByRole("button", { name: "Прибрати" }).click();
-    await expect(page.getByText("Місце вибрано")).toHaveCount(0);
+    await expect(page.getByText("Магазин тут")).toBeVisible();
+    await page.getByRole("button", { name: "Прибрати мітку" }).click();
+    await expect(page.getByText("Магазин тут")).toHaveCount(0);
     await page.getByRole("button", { name: "Зберегти" }).click();
     await expect(page).toHaveURL(storeUrl);
-    await expect(page.locator(".leaflet-container")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Маршрут" })).toHaveCount(0);
   } finally {
     await page.goto(`${storeUrl}/edit`);
     await page.getByRole("button", { name: "Видалити магазин" }).click();
@@ -45,44 +45,42 @@ test("pick a store's place by clicking the map, see it on the store page and whe
   }
 });
 
-test.describe("stores map tab", () => {
+test.describe("stores map", () => {
   test.use({ geolocation: { latitude: 50.4501, longitude: 30.5234 }, permissions: ["geolocation"] });
 
-  test("shows a marker with a popup, switches tabs, and shows where I am", async ({ page }) => {
+  test("shows pins, a card for the chosen one, and where I am", async ({ page }) => {
     const name = `Тест Мітка ${Date.now()}`;
     await loginWithMagicLink(page, "test@example.com");
     await expect(page).toHaveURL("/");
 
     await page.goto("/stores/new");
-    await page.getByLabel("Назва *").fill(name);
+    await page.getByLabel("Назва", { exact: true }).fill(name);
     await expect(page.locator(".leaflet-container")).toBeVisible();
-    await page.locator(".leaflet-container").click({ position: { x: 150, y: 110 } });
-    await expect(page.getByText("Місце вибрано")).toBeVisible();
+    await page.locator(".leaflet-container").click({ position: { x: 650, y: 350 } });
+    await expect(page.getByText("Магазин тут")).toBeVisible();
     await page.getByRole("button", { name: "Зберегти" }).click();
     await expect(page).toHaveURL(/\/stores\/[0-9a-f-]{36}$/);
     const storeUrl = page.url();
     try {
+      // wide screen: list and map together; a pin opens its row
       await page.goto("/");
-      await page.getByRole("link", { name: "Карта" }).click();
-      await expect(page).toHaveURL(/\?view=map$/);
       await expect(page.getByTestId("stores-map")).toBeVisible();
-
-      // the new store is a marker; tapping it opens a card with the name, status and a link
-      const marker = page.locator(`.leaflet-marker-icon[title="${name}"]`);
-      await expect(marker).toBeVisible();
-      await marker.click();
-      const popup = page.locator(".map-popup");
-      await expect(popup).toContainText(name);
-      await expect(popup).toContainText(/відкрито до|зараз зачинено/);
-      await expect(popup.getByRole("link", { name: "Відкрити магазин" })).toHaveAttribute("href", storeUrl.replace(/^https?:\/\/[^/]+/, ""));
-
+      const pin = page.getByTestId("stores-map").getByRole("button", { name: new RegExp(name) });
+      await expect(pin).toBeVisible();
       // permission already granted: the blue «I am here» dot appears without a tap
-      await expect(page.locator("path.leaflet-interactive")).toHaveCount(1);
+      await expect(page.locator(".pin-me")).toHaveCount(1);
+      await page.getByRole("button", { name: "Де я" }).click();
+      await expect(page.getByText("Ти далеко від магазинів")).toHaveCount(0);
 
-      // back to the list tab
-      await page.getByRole("link", { name: "Список" }).click();
-      await expect(page).toHaveURL(/\?view=list$/);
-      await expect(page.getByText(name)).toBeVisible();
+      // phone: list or map, switched by the floating button; a pin opens a card with the marks
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByTestId("stores-map")).toHaveCount(0);
+      await page.getByRole("button", { name: "Карта" }).click();
+      await expect(page).toHaveURL(/\?view=map$/);
+      await page.getByTestId("stores-map").getByRole("button", { name: new RegExp(name) }).click();
+      await expect(page.getByLabel("Обраний магазин")).toContainText(name);
+      await page.getByRole("button", { name: "Список" }).click();
+      await expect(page).toHaveURL("/");
     } finally {
       await page.goto(`${storeUrl}/edit`);
       await page.getByRole("button", { name: "Видалити магазин" }).click();
@@ -90,4 +88,15 @@ test.describe("stores map tab", () => {
       await expect(page).toHaveURL(/\/stores$/);
     }
   });
+});
+
+test("Enter in the address field searches instead of saving", async ({ page }) => {
+  await loginWithMagicLink(page, "test@example.com");
+  await expect(page).toHaveURL("/");
+  await page.goto("/stores/new");
+  await page.getByLabel("Назва", { exact: true }).fill("Не має зберегтися");
+  await page.getByLabel("Адреса").fill("ab"); // too short: answers without calling the geocoder
+  await page.getByLabel("Адреса").press("Enter");
+  await expect(page.getByText("Введи хоча б 3 символи адреси")).toBeVisible();
+  await expect(page).toHaveURL(/\/stores\/new$/);
 });

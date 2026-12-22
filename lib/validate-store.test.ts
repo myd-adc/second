@@ -61,8 +61,13 @@ describe("validateStoreInput", () => {
     const r = validateStoreInput(base({ lat: 50.45, lng: 30.52 }));
     expect(r.ok && r.value).toMatchObject({ lat: 50.45, lng: 30.52 });
   });
-  it("hours: exactly 7, each weekday once", () => {
-    err(base({ hours: hours().slice(0, 6) }));
+  it("hours: days may be left out (unknown hours)", () => {
+    for (const part of [[], hours().slice(0, 5)]) {
+      const r = validateStoreInput(base({ hours: part }));
+      expect(r.ok && r.value.hours).toHaveLength(part.length);
+    }
+  });
+  it("hours: each weekday at most once", () => {
     err(base({ hours: [...hours(), hours()[0]] }));
     err(base({ hours: hours({ 6: { weekday: 0 } }) }));
     err(base({ hours: hours({ 1: { weekday: 7 } }) }));

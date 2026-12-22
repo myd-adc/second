@@ -1,163 +1,28 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
-import { weekdayOf } from "@/lib/schedule/dates";
+import Link from "next/link";
+import { startTransition, useActionState, useId, useState } from "react";
+import Icon from "@/app/_components/Icon";
 import type { ISODate } from "@/lib/schedule/types";
 import { saveStoreAction, type ActionResult } from "../actions";
+import DeleteStoreButton from "./DeleteStoreButton";
+import { emptyFormState, newRuleState, toPayload, type FormState, type RuleState } from "./form-state";
+import HoursEditor from "./HoursEditor";
 import LocationPicker from "./LocationPicker";
-import {
-  emptyFormState,
-  newRuleState,
-  toPayload,
-  type FormState,
-  type HoursState,
-  type RuleKind,
-  type RuleState,
-} from "./form-state";
+import RuleEditor from "./RuleEditor";
 
-const DAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
-const KINDS: Array<{ value: RuleKind; label: string }> = [
-  { value: "weekly", label: "щотижня" },
-  { value: "every_n_weeks", label: "кожні N тижнів" },
-  { value: "monthly_nth", label: "n-й день місяця" },
-  { value: "irregular", label: "без графіка" },
-];
-const NTHS = [
-  { value: "1", label: "1-й" },
-  { value: "2", label: "2-й" },
-  { value: "3", label: "3-й" },
-  { value: "4", label: "4-й" },
-  { value: "-1", label: "останній" },
-];
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RULES = 10;
 
-function WeekdaySelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-      {DAYS.map((d, i) => (
-        <option key={d} value={i}>
-          {d}
-        </option>
-      ))}
-    </select>
-  );
-}
+type Props = { title: string; back: string; today: ISODate; initial?: FormState; canDelete?: boolean };
 
-function RuleEditor({
-  rule,
-  index,
-  onChange,
-  onRemove,
-}: {
-  rule: RuleState;
-  index: number;
-  onChange: (patch: Partial<RuleState>) => void;
-  onRemove: () => void;
-}) {
-  const uid = useId();
-  const f = (name: string) => `${uid}-${name}`;
-  return (
-    <fieldset className="rule">
-      <legend>Правило {index + 1}</legend>
-      <div className="field">
-        <label htmlFor={f("kind")}>Тип</label>
-        <select id={f("kind")} value={rule.kind} onChange={(e) => onChange({ kind: e.target.value as RuleKind })}>
-          {KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {(rule.kind === "weekly" || rule.kind === "monthly_nth") && (
-        <div className="field">
-          <label htmlFor={f("weekday")}>День тижня</label>
-          <WeekdaySelect id={f("weekday")} value={rule.weekday} onChange={(weekday) => onChange({ weekday })} />
-        </div>
-      )}
-
-      {rule.kind === "monthly_nth" && (
-        <div className="field">
-          <label htmlFor={f("nth")}>Який за рахунком</label>
-          <select id={f("nth")} value={rule.nth} onChange={(e) => onChange({ nth: e.target.value })}>
-            {NTHS.map((n) => (
-              <option key={n.value} value={n.value}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {rule.kind === "every_n_weeks" && (
-        <>
-          <div className="field">
-            <label htmlFor={f("interval")}>Раз на скільки тижнів (2–8)</label>
-            <input
-              id={f("interval")}
-              type="number"
-              inputMode="numeric"
-              min={2}
-              max={8}
-              step={1}
-              value={rule.intervalWeeks}
-              onChange={(e) => onChange({ intervalWeeks: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={f("anchor")}>Опорна дата завозу</label>
-            <input
-              id={f("anchor")}
-              type="date"
-              value={rule.anchorDate}
-              onChange={(e) => onChange({ anchorDate: e.target.value })}
-            />
-            <span className="row-meta">
-              день тижня: {ISO.test(rule.anchorDate) ? DAYS[weekdayOf(rule.anchorDate)] : "—"}
-            </span>
-          </div>
-        </>
-      )}
-
-      {rule.kind === "irregular" && (
-        <p className="row-meta">Без графіка: прогноз будується з журналу підтверджень</p>
-      )}
-
-      <div className="field">
-        <label htmlFor={f("time")}>зазвичай о (необов’язково)</label>
-        <input id={f("time")} type="time" value={rule.timeOfDay} onChange={(e) => onChange({ timeOfDay: e.target.value })} />
-      </div>
-      <div className="field">
-        <label htmlFor={f("note")}>Нотатка (необов’язково)</label>
-        <input
-          id={f("note")}
-          type="text"
-          maxLength={200}
-          value={rule.note}
-          onChange={(e) => onChange({ note: e.target.value })}
-        />
-      </div>
-      <label className="check">
-        <input type="checkbox" checked={rule.isActive} onChange={(e) => onChange({ isActive: e.target.checked })} />
-        <span>активне</span>
-      </label>
-      <button type="button" className="btn-danger-outline" onClick={onRemove}>
-        Видалити правило
-      </button>
-    </fieldset>
-  );
-}
-
-export default function StoreForm({ initial, today }: { initial?: FormState; today: ISODate }) {
+export default function StoreForm({ title, back, today, initial, canDelete = false }: Props) {
   const [state, setState] = useState<FormState>(initial ?? emptyFormState());
-  const [nextKey, setNextKey] = useState(1000);
+  const [nextKey, setNextKey] = useState(0);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [result, action, pending] = useActionState<ActionResult | null, FormData>(saveStoreAction, null);
   const uid = useId();
 
   const patch = (p: Partial<FormState>) => setState((s) => ({ ...s, ...p }));
-  const patchHours = (i: number, p: Partial<HoursState>) =>
-    setState((s) => ({ ...s, hours: s.hours.map((h, j) => (j === i ? { ...h, ...p } : h)) }));
   const patchRule = (key: string, p: Partial<RuleState>) =>
     setState((s) => ({ ...s, rules: s.rules.map((r) => (r.key === key ? { ...r, ...p } : r)) }));
 
@@ -167,110 +32,96 @@ export default function StoreForm({ initial, today }: { initial?: FormState; tod
   }
 
   return (
-    <form action={action} className="form">
-      <input type="hidden" name="payload" value={JSON.stringify(toPayload(state))} />
+    <main className="form-page">
+      <div ref={setSlot} className="form-map" />
+      <form
+        className="panel form"
+        // not `action={…}`: React resets such a form afterwards, and the selects would stop showing the state
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+      >
+        <input type="hidden" name="payload" value={JSON.stringify(toPayload(state))} />
+        <header className="form-head">
+          <Link href={back} className="icon-btn" aria-label="Назад">
+            <Icon name="back" />
+          </Link>
+          <h1>{title}</h1>
+        </header>
 
-      <div className="field">
-        <label htmlFor={`${uid}-name`}>Назва *</label>
-        <input
-          id={`${uid}-name`}
-          type="text"
-          required
-          maxLength={120}
-          value={state.name}
-          onChange={(e) => patch({ name: e.target.value })}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor={`${uid}-address`}>Адреса</label>
-        <input
-          id={`${uid}-address`}
-          type="text"
-          maxLength={300}
-          value={state.address}
-          onChange={(e) => patch({ address: e.target.value })}
-        />
-      </div>
+        <div className="form-body">
+          <div className="field">
+            <label htmlFor={`${uid}-name`}>Назва</label>
+            <input
+              id={`${uid}-name`}
+              type="text"
+              required
+              maxLength={120}
+              value={state.name}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
+          </div>
 
-      <LocationPicker
-        address={state.address}
-        coordinates={state.coordinates}
-        onChange={(coordinates) => patch({ coordinates })}
-      />
-      <div className="field">
-        <label htmlFor={`${uid}-notes`}>Нотатки</label>
-        <textarea
-          id={`${uid}-notes`}
-          rows={3}
-          maxLength={1000}
-          value={state.notes}
-          onChange={(e) => patch({ notes: e.target.value })}
-        />
-      </div>
+          <LocationPicker
+            address={state.address}
+            onAddress={(address) => patch({ address })}
+            coordinates={state.coordinates}
+            onCoordinates={(coordinates) => patch({ coordinates })}
+            slot={slot}
+          />
 
-      <h2>Години роботи</h2>
-      <ul className="plain hours-edit">
-        {DAYS.map((d, i) => {
-          const h = state.hours[i];
-          return (
-            <li key={d} className="hours-row">
-              <span className="hours-day">{d}</span>
-              <label className="check">
-                <input type="checkbox" checked={h.closed} onChange={(e) => patchHours(i, { closed: e.target.checked })} />
-                <span>вихідний</span>
-              </label>
-              <label className="visually-hidden" htmlFor={`${uid}-o${i}`}>
-                {d}: відкриття
-              </label>
-              <input
-                id={`${uid}-o${i}`}
-                type="time"
-                disabled={h.closed}
-                required={!h.closed}
-                value={h.opens}
-                onChange={(e) => patchHours(i, { opens: e.target.value })}
+          <section>
+            <h2>Коли завіз</h2>
+            {state.rules.length === 0 && <p className="hint">Не знаєш графіка? Лиши порожнім, дату підкажуть відмітки.</p>}
+            {state.rules.map((r, i) => (
+              <RuleEditor
+                key={r.key}
+                rule={r}
+                number={state.rules.length > 1 ? i + 1 : null}
+                today={today}
+                onChange={(p) => patchRule(r.key, p)}
+                onRemove={() => setState((s) => ({ ...s, rules: s.rules.filter((x) => x.key !== r.key) }))}
               />
-              <label className="visually-hidden" htmlFor={`${uid}-c${i}`}>
-                {d}: закриття
-              </label>
-              <input
-                id={`${uid}-c${i}`}
-                type="time"
-                disabled={h.closed}
-                required={!h.closed}
-                value={h.closes}
-                onChange={(e) => patchHours(i, { closes: e.target.value })}
-              />
-            </li>
-          );
-        })}
-      </ul>
+            ))}
+            {state.rules.length < MAX_RULES && (
+              <button type="button" className="text-btn" onClick={addRule}>
+                <Icon name="plus" size={18} /> {state.rules.length === 0 ? "Додати графік" : "Додати інший графік"}
+              </button>
+            )}
+          </section>
 
-      <h2>Графік завозів</h2>
-      {state.rules.length === 0 && <p className="row-meta">Правил немає — магазин буде «без графіка».</p>}
-      {state.rules.map((r, i) => (
-        <RuleEditor
-          key={r.key}
-          rule={r}
-          index={i}
-          onChange={(p) => patchRule(r.key, p)}
-          onRemove={() => setState((s) => ({ ...s, rules: s.rules.filter((x) => x.key !== r.key) }))}
-        />
-      ))}
-      {state.rules.length < 10 && (
-        <button type="button" className="btn" onClick={addRule}>
-          + Додати правило
-        </button>
-      )}
+          <section>
+            <h2>Години роботи</h2>
+            <HoursEditor hours={state.hours} onChange={(hours) => patch({ hours })} />
+          </section>
 
-      {result && !result.ok && (
-        <p role="alert" className="form-error">
-          {result.error}
-        </p>
-      )}
-      <button type="submit" className="btn-big btn-yes" disabled={pending}>
-        {pending ? "Зберігаю…" : "Зберегти"}
-      </button>
-    </form>
+          <div className="field">
+            <label htmlFor={`${uid}-notes`}>Нотатки, необов’язково</label>
+            <textarea
+              id={`${uid}-notes`}
+              rows={3}
+              maxLength={1000}
+              value={state.notes}
+              onChange={(e) => patch({ notes: e.target.value })}
+            />
+          </div>
+
+          {canDelete && state.id && <DeleteStoreButton id={state.id} name={initial?.name ?? state.name} />}
+        </div>
+
+        <div className="form-foot">
+          {result && !result.ok && !pending && (
+            <p role="alert" className="error-text">
+              {result.error}
+            </p>
+          )}
+          <button type="submit" className="btn btn-solid" disabled={pending}>
+            {pending ? "Зберігаємо…" : "Зберегти"}
+          </button>
+        </div>
+      </form>
+    </main>
   );
 }

@@ -26,8 +26,9 @@ function optText(v: unknown, max: number, label: string): { ok: true; value: str
   return { ok: true, value: t === "" ? null : t };
 }
 
+/** A weekday that is left out has unknown hours. */
 function parseHours(v: unknown): { ok: true; value: DayHours[] } | Fail {
-  if (!Array.isArray(v) || v.length !== 7) return fail("Потрібні години роботи для всіх 7 днів");
+  if (!Array.isArray(v) || v.length > 7) return fail("Некоректні години роботи");
   const byDay = new Map<number, DayHours>();
   for (const raw of v) {
     if (!isObj(raw)) return fail("Некоректні години роботи");
@@ -44,7 +45,7 @@ function parseHours(v: unknown): { ok: true; value: DayHours[] } | Fail {
       byDay.set(wd as number, { weekday: wd as number, isClosed: false, opens: raw.opens, closes: raw.closes });
     }
   }
-  return { ok: true, value: [0, 1, 2, 3, 4, 5, 6].map((d) => byDay.get(d) as DayHours) };
+  return { ok: true, value: [...byDay.values()].sort((a, b) => a.weekday - b.weekday) };
 }
 
 /** Validates the untrusted form payload on the server into a clean StoreInput. */

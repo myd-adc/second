@@ -35,3 +35,11 @@ export function parseNominatim(json: unknown): GeocodeResult[] {
   }
   return out;
 }
+
+/** Nominatim's «1, вулиця, район, місто, індекс, країна» as a two-line result. */
+export function splitLabel(label: string): { title: string; place: string } {
+  const parts = label.split(",").map((s) => s.trim()).filter((s) => s !== "" && s !== "Україна" && !/^\d{5}$/.test(s));
+  const numberFirst = parts.length > 1 && /^\d/.test(parts[0]);
+  const title = numberFirst ? `${parts[1]}, ${parts[0]}` : (parts[0] ?? label);
+  return { title, place: parts.slice(numberFirst ? 2 : 1).join(", ") };
+}
