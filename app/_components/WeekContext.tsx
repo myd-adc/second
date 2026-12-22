@@ -1,7 +1,17 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type RefObject } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { MyMarks } from "@/lib/db/events";
 import { distanceKm } from "@/lib/geo";
 import { homeHref, parseHomeParams, type HomeParams } from "@/lib/home-params";
@@ -25,6 +35,9 @@ type Value = {
   setFailure: (storeId: string, text: string | null) => void;
   /** The day last asked for by a tap, as opposed to a page load or the browser's back button. */
   tappedDayRef: RefObject<HomeParams["day"] | null>;
+  /** On the way from a store to the home screen: home is shown already, the address follows. */
+  leaving: boolean;
+  setLeaving: (on: boolean) => void;
 };
 
 const Ctx = createContext<Value | null>(null);
@@ -39,6 +52,26 @@ export function useHomeParams(): HomeParams {
   const q = useSearchParams();
   const { week } = useWeek();
   return parseHomeParams({ day: q.get("day") ?? undefined, view: q.get("view") ?? undefined }, week.today);
+}
+
+/** The store whose page is on screen. */
+export function useStoreId(): string | undefined {
+  const { id } = useParams<{ id?: string }>();
+  return useWeek().leaving ? undefined : id;
+}
+
+/** From a store page to the home screen without waiting for the server. */
+export function useLeaveStore() {
+  const router = useRouter();
+  const { setLeaving } = useWeek();
+  return useCallback(
+    (href: string) =>
+      startTransition(() => {
+        setLeaving(true); // falls back to false by itself once the navigation is done
+        router.push(href);
+      }),
+    [router, setLeaving],
+  );
 }
 
 /** Day and view are only a lens on data that is already here: change the URL without a server round trip. */
@@ -77,6 +110,7 @@ export default function WeekProvider({ week, marks, children }: { week: WeekView
   const [failures, setFailures] = useState<Record<string, string | null>>({});
   const setFailure = useCallback((id: string, text: string | null) => setFailures((f) => ({ ...f, [id]: text })), []);
   const tappedDayRef = useRef<HomeParams["day"] | null>(null);
+  const [leaving, setLeaving] = useOptimistic(false);
   const km = useDistanceIn(week);
   const best = sortDeliveries(week.days[0].deliveries, week.stores, km)[0]; // the first row on screen
   const bestId = best && (best.status.kind === "open" || best.status.kind === "opens") ? best.storeId : null;
@@ -85,8 +119,8 @@ export default function WeekProvider({ week, marks, children }: { week: WeekView
     [picked, bestId, week.today],
   );
   const value = useMemo(
-    () => ({ week, marks, selected, select, onlyIds, setOnlyIds, failures, setFailure, tappedDayRef }),
-    [week, marks, selected, onlyIds, failures, setFailure],
+    () => ({ week, marks, selected, select, onlyIds, setOnlyIds, failures, setFailure, tappedDayRef, leaving, setLeaving }),
+    [week, marks, selected, onlyIds, failures, setFailure, leaving, setLeaving],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

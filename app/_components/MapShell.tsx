@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { distanceKm, formatDistance, type LatLng } from "@/lib/geo";
 import { homeHref, storeHref } from "@/lib/home-params";
@@ -15,7 +15,7 @@ import Icon from "./Icon";
 import MarkControls from "./MarkControls";
 import StoresMap, { type Insets, type MapHandle, type MapItem, type MapMemory } from "./StoresMap";
 import { DESKTOP, reducedMotion, useMedia } from "./useMedia";
-import { useGoHome, useHomeParams, useWeek } from "./WeekContext";
+import { useGoHome, useHomeParams, useLeaveStore, useStoreId, useWeek } from "./WeekContext";
 
 const WIDE: Insets = { left: 472, top: 140, right: 96, bottom: 72 };
 const PHONE: Insets = { left: 48, top: 130, right: 48, bottom: 290 };
@@ -49,7 +49,8 @@ export default function MapShell() {
   const { day, view } = useHomeParams();
   const { position, status, request } = useGeo();
   const goHome = useGoHome();
-  const storePage = useParams<{ id?: string }>().id;
+  const storePage = useStoreId();
+  const leave = useLeaveStore();
   const router = useRouter();
   const map = useRef<MapHandle>(null);
   const memory: MapMemory = useRef(null);
@@ -84,7 +85,11 @@ export default function MapShell() {
   );
 
   const onHome = !storePage;
-  if (desktop === null || (!desktop && !(onHome && view === "map"))) return null;
+  const visible = desktop || (onHome && view === "map");
+  // On the phone the map is made when first asked for, then only hidden: making it anew flashes grey on every return.
+  const [made, setMade] = useState(false);
+  if (visible && !made) setMade(true);
+  if (desktop === null || !(visible || made)) return null;
 
   function locate() {
     setNotice(null);
@@ -117,13 +122,13 @@ export default function MapShell() {
     if (!storePage) return goHome({ day, view: "list" }, { onlyIds: ids });
     select(null);
     setOnlyIds(ids);
-    router.push(homeHref({ day, view }, week.today));
+    leave(homeHref({ day, view }, week.today));
   }
 
   const card = selected && deliveries.get(selected.id);
 
   return (
-    <div className="map-layer">
+    <div className="map-layer" style={visible ? undefined : { visibility: "hidden" }}>
       <StoresMap
         ref={map}
         items={items}

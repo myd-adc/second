@@ -1,6 +1,7 @@
 import GeoProvider from "../_components/GeoProvider";
 import MapShell from "../_components/MapShell";
 import RefreshOnReturn from "../_components/RefreshOnReturn";
+import Screen from "../_components/Screen";
 import WeekProvider from "../_components/WeekContext";
 import { fetchMyTodayMarks } from "@/lib/db/events";
 import { listStores } from "@/lib/db/stores";
@@ -16,7 +17,7 @@ export default async function MapLayout({ children }: { children: React.ReactNod
     <GeoProvider>
       <WeekProvider week={week} marks={marks}>
         <MapShell />
-        {children}
+        <Screen>{children}</Screen>
         <RefreshOnReturn today={week.today} />
       </WeekProvider>
     </GeoProvider>

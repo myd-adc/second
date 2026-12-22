@@ -69,7 +69,7 @@ test.describe("stores map", () => {
 
       // phone: list or map, switched by the floating button; a pin opens a card with the marks
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.getByTestId("stores-map")).toHaveCount(0);
+      await expect(page.getByTestId("stores-map")).toBeHidden();
       await page.getByRole("button", { name: "Карта" }).click();
       await expect(page).toHaveURL(/\?view=map$/);
       await page.getByTestId("stores-map").getByRole("button", { name: new RegExp(name) }).click();
