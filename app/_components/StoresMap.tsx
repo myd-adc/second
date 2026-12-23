@@ -5,7 +5,7 @@ import type * as Leaflet from "leaflet";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { LatLng } from "@/lib/geo";
 import { groupPins, type Box } from "@/lib/map/group";
-import { createBaseMap, lastView, MAX_ZOOM, START } from "./baseMap";
+import { addMe, createBaseMap, lastView, MAX_ZOOM, START } from "./baseMap";
 import { reducedMotion } from "./useMedia";
 
 export type MapItem = {
@@ -267,18 +267,7 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
 
   useEffect(() => {
     if (!live || !position) return;
-    const { L, map } = live;
-    const dot = document.createElement("span");
-    dot.className = "pin-me";
-    const me = L.marker([position.lat, position.lng], {
-      icon: L.divIcon({ className: "pin-box", html: dot, iconSize: [44, 44], iconAnchor: [22, 22] }),
-      interactive: false,
-      keyboard: false,
-      zIndexOffset: -500,
-    }).addTo(map);
-    return () => {
-      me.remove();
-    };
+    return addMe(live.L, live.map, position);
   }, [live, position]);
 
   useImperativeHandle(

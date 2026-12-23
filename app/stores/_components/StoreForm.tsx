@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { startTransition, useActionState, useId, useState } from "react";
+import GeoProvider from "@/app/_components/GeoProvider";
 import Icon from "@/app/_components/Icon";
 import type { ISODate } from "@/lib/schedule/types";
 import { saveStoreAction, type ActionResult } from "../actions";
@@ -64,13 +65,15 @@ export default function StoreForm({ title, back, today, initial, canDelete = fal
             />
           </div>
 
-          <LocationPicker
-            address={state.address}
-            onAddress={(address) => patch({ address })}
-            coordinates={state.coordinates}
-            onCoordinates={(coordinates) => patch({ coordinates })}
-            slot={slot}
-          />
+          <GeoProvider>
+            <LocationPicker
+              address={state.address}
+              onAddress={(address) => patch({ address })}
+              coordinates={state.coordinates}
+              onCoordinates={(coordinates) => patch({ coordinates })}
+              slot={slot}
+            />
+          </GeoProvider>
 
           <section>
             <h2>Коли завіз</h2>

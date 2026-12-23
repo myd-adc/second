@@ -7,8 +7,11 @@ type GeoStatus = "idle" | "loading" | "granted" | "denied";
 type GeoValue = {
   position: LatLng | null;
   status: GeoStatus;
-  /** Asks the browser; the callback gets the fresh position, or null when there is none. */
-  request: (done?: (p: LatLng | null) => void) => void;
+  /**
+   * Asks the browser; the callback gets the position, or null when there is none.
+   * precise: by satellite and not a remembered one, for putting a store where I stand.
+   */
+  request: (done?: (p: LatLng | null) => void, precise?: boolean) => void;
 };
 
 const GeoContext = createContext<GeoValue>({ position: null, status: "idle", request: () => {} });
@@ -21,7 +24,7 @@ export default function GeoProvider({ children }: { children: React.ReactNode })
   const [position, setPosition] = useState<LatLng | null>(null);
   const [status, setStatus] = useState<GeoStatus>("idle");
 
-  const request = useCallback((done?: (p: LatLng | null) => void) => {
+  const request = useCallback((done?: (p: LatLng | null) => void, precise = false) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setStatus("denied");
       done?.(null);
@@ -39,7 +42,7 @@ export default function GeoProvider({ children }: { children: React.ReactNode })
         setStatus("denied");
         done?.(null);
       },
-      { maximumAge: 5 * 60_000, timeout: 10_000 },
+      precise ? { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 } : { maximumAge: 5 * 60_000, timeout: 10_000 },
     );
   }, []);
 

@@ -17,6 +17,23 @@ const LAST_TILES = 19;
  */
 export type Gestures = "full" | "page" | "none";
 
+/** The blue «I am here» dot; returns what takes it away. */
+export function addMe(leaflet: L, map: Leaflet.Map, at: { lat: number; lng: number }): () => void {
+  const dot = document.createElement("span");
+  dot.className = "pin-me";
+  const me = leaflet
+    .marker([at.lat, at.lng], {
+      icon: leaflet.divIcon({ className: "pin-box", html: dot, iconSize: [44, 44], iconAnchor: [22, 22] }),
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: -500,
+    })
+    .addTo(map);
+  return () => {
+    me.remove();
+  };
+}
+
 export function createBaseMap(leaflet: L, el: HTMLElement, gestures: Gestures) {
   const live = gestures !== "none";
   const touch = window.matchMedia("(pointer: coarse)").matches;

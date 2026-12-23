@@ -59,6 +59,17 @@ test("holding a place on the stores map opens the form with the pin there; a tap
 test.describe("stores map", () => {
   test.use({ geolocation: { latitude: 49.8397, longitude: 24.0297 }, permissions: ["geolocation"] });
 
+  test("«Я зараз тут» puts the pin of a new store where I stand", async ({ page }) => {
+    await login(page, "test@example.com");
+    await expect(page).toHaveURL("/");
+    await page.goto("/stores/new");
+    await expect(page.locator(".pin-me")).toHaveCount(1);
+    await page.getByRole("button", { name: "Я зараз тут" }).click();
+    await expect(page.getByText("Магазин тут")).toBeVisible();
+    await page.getByText("Ввести координати").click();
+    await expect(page.getByLabel("Широта, довгота")).toHaveValue("49.8397, 24.0297");
+  });
+
   test("shows pins, a card for the chosen one, and where I am", async ({ page }) => {
     const name = `Тест Мітка ${Date.now()}`;
     await login(page, "test@example.com");

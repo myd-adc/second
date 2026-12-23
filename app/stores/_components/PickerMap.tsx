@@ -4,16 +4,19 @@ import "leaflet/dist/leaflet.css";
 import type * as Leaflet from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import Attribution from "@/app/_components/Attribution";
-import { createBaseMap, lastView, START } from "@/app/_components/baseMap";
+import { addMe, createBaseMap, lastView, START } from "@/app/_components/baseMap";
 import Icon from "@/app/_components/Icon";
+import type { LatLng } from "@/lib/geo";
 
-const PLACED_ZOOM = 16;
+const PLACED_ZOOM = 17;
 const PIN_W = 122;
 const PIN_H = 56;
 
 type Props = {
   lat: number | null;
   lng: number | null;
+  /** Where I am, when the browser says. */
+  me: LatLng | null;
   /** The pin was put, moved by a tap, or dragged. */
   onPlace: (lat: number, lng: number) => void;
   /** The map fills the window behind the form panel. */
@@ -22,7 +25,7 @@ type Props = {
 
 type Live = { L: typeof Leaflet; map: Leaflet.Map };
 
-export default function PickerMap({ lat, lng, onPlace, wide }: Props) {
+export default function PickerMap({ lat, lng, me, onPlace, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Live | null>(null);
   const handlers = useRef({ onPlace });
@@ -74,6 +77,10 @@ export default function PickerMap({ lat, lng, onPlace, wide }: Props) {
       marker.remove();
     };
   }, [live, lat, lng]);
+
+  useEffect(() => {
+    if (live && me) return addMe(live.L, live.map, me);
+  }, [live, me]);
 
   return (
     <div className="picker-map">

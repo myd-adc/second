@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useGeo } from "@/app/_components/GeoProvider";
 import Icon from "@/app/_components/Icon";
 import { DESKTOP, useMedia } from "@/app/_components/useMedia";
 import { formatCoordinates, parseCoordinates, roundCoordinate } from "@/lib/coordinates";
@@ -29,6 +30,8 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
   const uid = useId();
   const desktop = useMedia(DESKTOP);
   const [search, setSearch] = useState<Search>({ phase: "idle" });
+  const { position, request } = useGeo();
+  const [here, setHere] = useState<"idle" | "loading" | "denied">("idle");
   const [undo, setUndo] = useState<string | null>(null);
   // the address the pin was last checked against
   const [checkedAddress, setCheckedAddress] = useState(address.trim());
@@ -42,6 +45,18 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
     typed.current = address;
   }, [address]);
   const stale = point !== null && address.trim() !== checkedAddress;
+
+  function placeHere() {
+    setHere("loading");
+    request((at) => {
+      setHere(at ? "idle" : "denied");
+      if (at) placeAt(at.lat, at.lng);
+    }, true);
+  }
+
+  function placeAt(lat: number, lng: number) {
+    place(formatCoordinates(roundCoordinate(lat), roundCoordinate(lng)), coordinates || null);
+  }
 
   function place(next: string, previous: string | null) {
     onCoordinates(next);
@@ -93,7 +108,8 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
       lat={point?.lat ?? null}
       lng={point?.lng ?? null}
       wide={desktop}
-      onPlace={(lat, lng) => place(formatCoordinates(roundCoordinate(lat), roundCoordinate(lng)), coordinates || null)}
+      me={position}
+      onPlace={placeAt}
     />
   );
 
@@ -106,6 +122,14 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
             ? "Не там? Натисни в іншому місці або перетягни мітку."
             : `Натисни на карту там, де магазин.${desktop ? "" : " Рухай її двома пальцями."}`}
         </p>
+        <button type="button" className="btn" onClick={placeHere} disabled={here === "loading"} aria-busy={here === "loading"}>
+          <Icon name="locate" size={18} /> {here === "loading" ? "Шукаємо тебе…" : "Я зараз тут"}
+        </button>
+        {here === "denied" && (
+          <p className="error-text" role="alert">
+            Не вдалося дізнатись, де ти. Дозволь геолокацію для цього сайту або постав мітку на карті.
+          </p>
+        )}
         {desktop ? slot && createPortal(map, slot) : <div className="picker-slot">{map}</div>}
         {stale && (
           <p className="notice-line" role="status">
