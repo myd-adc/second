@@ -19,3 +19,6 @@ export function parseCoordinates(text: string): Coordinates | null | "invalid" {
 export function formatCoordinates(lat: number | null, lng: number | null): string {
   return lat === null || lng === null ? "" : `${lat}, ${lng}`;
 }
+
+/** Six decimals are about 10 cm. */
+export const roundCoordinate = (n: number) => Math.round(n * 1e6) / 1e6;

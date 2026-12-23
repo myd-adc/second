@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import type * as Leaflet from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import Attribution from "@/app/_components/Attribution";
-import { createBaseMap, KYIV } from "@/app/_components/baseMap";
+import { createBaseMap, lastView, START } from "@/app/_components/baseMap";
 import Icon from "@/app/_components/Icon";
 
 const PLACED_ZOOM = 16;
@@ -14,21 +14,20 @@ const PIN_H = 56;
 type Props = {
   lat: number | null;
   lng: number | null;
-  /** A tap sets the pin only while there is none: a stray tap must not move a chosen place. */
+  /** The pin was put, moved by a tap, or dragged. */
   onPlace: (lat: number, lng: number) => void;
-  onDrag: (lat: number, lng: number) => void;
   /** The map fills the window behind the form panel. */
   wide: boolean;
 };
 
 type Live = { L: typeof Leaflet; map: Leaflet.Map };
 
-export default function PickerMap({ lat, lng, onPlace, onDrag, wide }: Props) {
+export default function PickerMap({ lat, lng, onPlace, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const handlers = useRef({ onPlace, onDrag, placed: lat !== null });
+  const handlers = useRef({ onPlace });
   useEffect(() => {
-    handlers.current = { onPlace, onDrag, placed: lat !== null };
+    handlers.current = { onPlace };
   });
 
   useEffect(() => {
@@ -39,10 +38,9 @@ export default function PickerMap({ lat, lng, onPlace, onDrag, wide }: Props) {
       if (cancelled || !box.current) return;
       const { map } = createBaseMap(L, box.current, wide ? "full" : "page");
       made = map;
-      map.setView(KYIV, 11);
-      map.on("click", (e) => {
-        if (!handlers.current.placed) handlers.current.onPlace(e.latlng.lat, e.latlng.lng);
-      });
+      const { center, zoom } = lastView.current ?? START;
+      map.setView(center, zoom);
+      map.on("click", (e) => handlers.current.onPlace(e.latlng.lat, e.latlng.lng));
       setLive({ L, map });
     })();
     return () => {
@@ -68,7 +66,7 @@ export default function PickerMap({ lat, lng, onPlace, onDrag, wide }: Props) {
     }).addTo(map);
     marker.on("dragend", () => {
       const p = marker.getLatLng();
-      handlers.current.onDrag(p.lat, p.lng);
+      handlers.current.onPlace(p.lat, p.lng);
     });
     // a dragged pin is already where the eye is; a found one needs the map to come along
     if (!map.getBounds().contains([lat, lng]) || map.getZoom() < 14) map.setView([lat, lng], PLACED_ZOOM);

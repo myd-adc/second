@@ -1,3 +1,4 @@
+import { formatCoordinates, roundCoordinate } from "./coordinates";
 import { addDays } from "./schedule/dates";
 import type { ISODate } from "./schedule/types";
 
@@ -27,4 +28,9 @@ export function homeHref(p: HomeParams, today: ISODate): string {
 /** The store page carries the params along so that «back» returns to the same day and view. */
 export function storeHref(id: string, p: HomeParams, today: ISODate): string {
   return withParams(`/stores/${id}`, p, today);
+}
+
+/** The form for a new store with its pin already at this place. */
+export function newStoreHref(lat: number, lng: number): string {
+  return `/stores/new?${new URLSearchParams({ at: formatCoordinates(roundCoordinate(lat), roundCoordinate(lng)) })}`;
 }

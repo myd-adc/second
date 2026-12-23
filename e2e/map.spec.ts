@@ -40,8 +40,24 @@ test("pick a store's place by clicking the map, see it on the store page and whe
   }
 });
 
+test("holding a place on the stores map opens the form with the pin there; a tap moves it", async ({ page }) => {
+  await login(page, "test@example.com");
+  await expect(page).toHaveURL("/");
+  await expect(page.locator(".leaflet-tile").first()).toBeAttached();
+  await page.getByTestId("stores-map").click({ button: "right", position: { x: 900, y: 450 } });
+  await expect(page).toHaveURL(/\/stores\/new\?at=/);
+  await expect(page.getByText("Магазин тут")).toBeVisible();
+  await page.getByText("Ввести координати").click();
+  const coords = page.getByLabel("Широта, довгота");
+  const before = await coords.inputValue();
+  await page.getByTestId("picker-map").click({ position: { x: 800, y: 250 } });
+  await expect(coords).not.toHaveValue(before);
+  await page.getByRole("button", { name: "Повернути" }).click();
+  await expect(coords).toHaveValue(before);
+});
+
 test.describe("stores map", () => {
-  test.use({ geolocation: { latitude: 50.4501, longitude: 30.5234 }, permissions: ["geolocation"] });
+  test.use({ geolocation: { latitude: 49.8397, longitude: 24.0297 }, permissions: ["geolocation"] });
 
   test("shows pins, a card for the chosen one, and where I am", async ({ page }) => {
     const name = `Тест Мітка ${Date.now()}`;

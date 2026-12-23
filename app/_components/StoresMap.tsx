@@ -5,7 +5,7 @@ import type * as Leaflet from "leaflet";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { LatLng } from "@/lib/geo";
 import { groupPins, type Box } from "@/lib/map/group";
-import { createBaseMap, KYIV, MAX_ZOOM } from "./baseMap";
+import { createBaseMap, lastView, MAX_ZOOM, START } from "./baseMap";
 import { reducedMotion } from "./useMedia";
 
 export type MapItem = {
@@ -32,6 +32,7 @@ type Props = {
   onPick: (id: string) => void;
   onInseparable: (ids: string[]) => void;
   onTiles: (ok: boolean) => void;
+  onHold: (lat: number, lng: number) => void;
   ref?: Ref<MapHandle>;
 };
 
@@ -114,14 +115,14 @@ function toPin(item: MapItem, at: Leaflet.Point, wide: boolean): Pin {
   return { id: item.id, x: at.x - w / 2, y: at.y - h + 4, w, h, item, text };
 }
 
-export default function StoresMap({ items, position, insets, memory, onPick, onInseparable, onTiles, ref }: Props) {
+export default function StoresMap({ items, position, insets, memory, onPick, onInseparable, onTiles, onHold, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [zoom, setZoom] = useState(0);
   const drawn = useRef(new Map<string, Drawn>());
-  const handlers = useRef({ onPick, onInseparable, onTiles });
+  const handlers = useRef({ onPick, onInseparable, onTiles, onHold });
   useEffect(() => {
-    handlers.current = { onPick, onInseparable, onTiles };
+    handlers.current = { onPick, onInseparable, onTiles, onHold };
   });
 
   useEffect(() => {
@@ -144,7 +145,10 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
       map.on("moveend", () => {
         const c = map.getCenter();
         memory.current = { center: [c.lat, c.lng], zoom: map.getZoom() };
+        lastView.current = memory.current;
       });
+      // a right click, or a finger held on the map
+      map.on("contextmenu", (e) => handlers.current.onHold(e.latlng.lat, e.latlng.lng));
       if (memory.current) map.setView(memory.current.center, memory.current.zoom, { animate: false });
       made = { L, map, tiles };
       setLive(made);
@@ -171,7 +175,7 @@ export default function StoresMap({ items, position, insets, memory, onPick, onI
     const { L, map } = live;
     const points = (shown.length > 0 ? shown : items).map((i) => [i.lat, i.lng] as [number, number]);
     if (points.length === 0) {
-      if (!memory.current) map.setView(KYIV, 11, { animate: false });
+      if (!memory.current) map.setView(START.center, START.zoom, { animate: false });
       return;
     }
     if (memory.current && points.some((p) => map.getBounds().contains(p))) return;

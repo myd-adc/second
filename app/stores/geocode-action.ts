@@ -2,7 +2,7 @@
 
 import { GEOCODE_COUNTRIES } from "@/lib/config";
 import { isSignedInAndAllowed } from "@/lib/db/auth";
-import { buildSearchUrl, parseNominatim, validateQuery, type GeocodeResult } from "@/lib/geocode";
+import { buildReverseUrl, buildSearchUrl, parseNominatim, parseReverse, validateQuery, type GeocodeResult } from "@/lib/geocode";
 
 export type SearchAddressResult = { ok: true; results: GeocodeResult[] } | { ok: false; error: string };
 
@@ -20,21 +20,37 @@ export async function searchAddressAction(input: string): Promise<SearchAddressR
   if (!v.ok) return v;
   if (!(await isSignedInAndAllowed())) return { ok: false, error: "Потрібен вхід" };
 
+  try {
+    return { ok: true, results: parseNominatim(await ask(buildSearchUrl(v.query, process.env.GEOCODER_URL ?? NOMINATIM, GEOCODE_COUNTRIES))) };
+  } catch (err) {
+    console.error("searchAddressAction failed", err);
+    return { ok: false, error: FAILED };
+  }
+}
+
+/** The address of a place on the map, or null when there is none to be had. */
+export async function addressAtAction(lat: number, lng: number): Promise<string | null> {
+  if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) return null;
+  if (!(await isSignedInAndAllowed())) return null;
+  try {
+    return parseReverse(await ask(buildReverseUrl(lat, lng, process.env.GEOCODER_URL ?? NOMINATIM)));
+  } catch (err) {
+    console.error("addressAtAction failed", err);
+    return null;
+  }
+}
+
+async function ask(url: string): Promise<unknown> {
   const slot = Math.max(Date.now(), nextSlot);
   nextSlot = slot + MIN_GAP_MS;
   const wait = slot - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 
-  try {
-    const res = await fetch(buildSearchUrl(v.query, process.env.GEOCODER_URL ?? NOMINATIM, GEOCODE_COUNTRIES), {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-      signal: AbortSignal.timeout(6000),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`geocoder responded ${res.status}`);
-    return { ok: true, results: parseNominatim(await res.json()) };
-  } catch (err) {
-    console.error("searchAddressAction failed", err);
-    return { ok: false, error: FAILED };
-  }
+  const res = await fetch(url, {
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(6000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`geocoder responded ${res.status}`);
+  return res.json();
 }

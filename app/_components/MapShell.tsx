@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { distanceKm, formatDistance, type LatLng } from "@/lib/geo";
-import { homeHref, storeHref } from "@/lib/home-params";
+import { homeHref, newStoreHref, storeHref } from "@/lib/home-params";
 import { shortDay } from "@/lib/labels";
 import { statusText } from "@/lib/opening-hours/day-status";
 import type { Delivery } from "@/lib/schedule/week";
@@ -139,6 +139,7 @@ export default function MapShell() {
         onPick={pick}
         onInseparable={showOnly}
         onTiles={setTilesOk}
+        onHold={(lat, lng) => router.push(newStoreHref(lat, lng))}
       />
       <div ref={slideBar} className="map-foot">
         <div className="map-bar">
@@ -158,6 +159,12 @@ export default function MapShell() {
                   <Icon name="minus" />
                 </button>
               </div>
+            )}
+            {!desktop && (
+              <Link className="float-square" href="/stores/new" aria-label="Додати магазин">
+                <Icon name="plus" />
+                <LinkPending />
+              </Link>
             )}
             <button type="button" className="float-square" aria-label="Де я" aria-busy={status === "loading"} onClick={locate} disabled={status === "loading"}>
               <Icon name="locate" />

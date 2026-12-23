@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchUrl, parseNominatim, splitLabel, validateQuery } from "./geocode";
+import { buildReverseUrl, buildSearchUrl, parseNominatim, parseReverse, splitLabel, validateQuery } from "./geocode";
 
 describe("validateQuery", () => {
   it("trims and accepts 3–200 chars", () => {
@@ -59,5 +59,27 @@ describe("splitLabel", () => {
     });
     expect(splitLabel("Поділ, Київ, Україна")).toEqual({ title: "Поділ", place: "Київ" });
     expect(splitLabel("Київ")).toEqual({ title: "Київ", place: "" });
+  });
+});
+
+describe("buildReverseUrl", () => {
+  it("asks the reverse side of the same server", () => {
+    const u = new URL(buildReverseUrl(49.8, 24.03, "https://nominatim.example/search"));
+    expect(u.origin + u.pathname).toBe("https://nominatim.example/reverse");
+    expect(u.searchParams.get("lat")).toBe("49.8");
+    expect(u.searchParams.get("lon")).toBe("24.03");
+  });
+});
+
+describe("parseReverse", () => {
+  it("gives street, number and town", () => {
+    expect(parseReverse({ address: { road: "Широка вулиця", house_number: "31-А", city: "Львів" } })).toBe("Широка вулиця, 31-А, Львів");
+    expect(parseReverse({ address: { road: "Галицька вулиця", town: "Винники" } })).toBe("Галицька вулиця, Винники");
+    expect(parseReverse({ address: { square: "площа Ринок", city: "Львів" } })).toBe("площа Ринок, Львів");
+  });
+  it("gives null without a street or on junk", () => {
+    expect(parseReverse({ address: { city: "Львів" } })).toBeNull();
+    expect(parseReverse({ error: "Unable to geocode" })).toBeNull();
+    expect(parseReverse(null)).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeHref, parseHomeParams, storeHref, type HomeParams } from "./home-params";
+import { homeHref, newStoreHref, parseHomeParams, storeHref, type HomeParams } from "./home-params";
 
 const TODAY = "2026-12-22";
 
@@ -36,5 +36,12 @@ describe("hrefs", () => {
       const q = new URL(homeHref(p, TODAY), "http://x").searchParams;
       expect(parseHomeParams({ day: q.get("day") ?? undefined, view: q.get("view") ?? undefined }, TODAY)).toEqual(p);
     }
+  });
+});
+
+describe("newStoreHref", () => {
+  it("carries the held place, rounded", () => {
+    const at = new URL(newStoreHref(49.83970049, 24.02970051), "https://x.example").searchParams.get("at");
+    expect(at).toBe("49.8397, 24.029701");
   });
 });

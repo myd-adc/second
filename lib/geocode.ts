@@ -21,6 +21,28 @@ export function buildSearchUrl(query: string, base: string, countryCodes: string
   return u.toString();
 }
 
+/** Same server as the search, its «what is at this point» side. */
+export function buildReverseUrl(lat: number, lng: number, base: string): string {
+  const u = new URL(base);
+  u.pathname = u.pathname.replace(/search$/, "reverse");
+  u.searchParams.set("lat", String(lat));
+  u.searchParams.set("lon", String(lng));
+  u.searchParams.set("format", "jsonv2");
+  u.searchParams.set("zoom", "18");
+  u.searchParams.set("accept-language", "uk");
+  return u.toString();
+}
+
+/** «вулиця, номер, місто», or null when the place has no street. */
+export function parseReverse(json: unknown): string | null {
+  const a = (json as { address?: unknown } | null)?.address;
+  if (typeof a !== "object" || a === null) return null;
+  const get = (...keys: string[]) => keys.map((k) => (a as Record<string, unknown>)[k]).find((v) => typeof v === "string" && v !== "");
+  const street = get("road", "square", "pedestrian");
+  if (!street) return null;
+  return [street, get("house_number"), get("city", "town", "village", "hamlet")].filter(Boolean).join(", ");
+}
+
 export function parseNominatim(json: unknown): GeocodeResult[] {
   if (!Array.isArray(json)) return [];
   const out: GeocodeResult[] = [];

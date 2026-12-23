@@ -2,8 +2,14 @@ import type * as Leaflet from "leaflet";
 
 type L = typeof Leaflet;
 
-export const KYIV: [number, number] = [50.4501, 30.5234];
-export const MAX_ZOOM = 18;
+type View = { center: [number, number]; zoom: number };
+/** Where a map opens when nothing else says where: Lviv. */
+export const START: View = { center: [49.8397, 24.0297], zoom: 12 };
+/** Where the stores map was last left: the form's map opens on the same place. */
+export const lastView: { current: View | null } = { current: null };
+export const MAX_ZOOM = 20;
+/** OpenStreetMap has no pictures past this level: closer than that, its last ones are enlarged. */
+const LAST_TILES = 19;
 
 /**
  * full: an ordinary map. none: a still picture.
@@ -26,7 +32,12 @@ export function createBaseMap(leaflet: L, el: HTMLElement, gestures: Gestures) {
     keyboard: live,
   });
   const tiles = leaflet
-    .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, detectRetina: true })
+    .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      // detectRetina takes one level off maxZoom and asks for pictures one level deeper, so both are corrected here
+      maxZoom: MAX_ZOOM + 1,
+      maxNativeZoom: leaflet.Browser.retina ? LAST_TILES - 1 : LAST_TILES,
+      detectRetina: true,
+    })
     .addTo(map);
   return { map, tiles };
 }

@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "@/app/_components/Icon";
 import { DESKTOP, useMedia } from "@/app/_components/useMedia";
-import { formatCoordinates, parseCoordinates } from "@/lib/coordinates";
+import { formatCoordinates, parseCoordinates, roundCoordinate } from "@/lib/coordinates";
 import { splitLabel, type GeocodeResult } from "@/lib/geocode";
-import { searchAddressAction } from "../geocode-action";
+import { addressAtAction, searchAddressAction } from "../geocode-action";
 import PickerMap from "./PickerMap";
 
 type Props = {
@@ -25,8 +25,6 @@ type Search =
   | { phase: "found"; results: GeocodeResult[] }
   | { phase: "error"; message: string };
 
-const round = (n: number) => Math.round(n * 1e6) / 1e6;
-
 export default function LocationPicker({ address, onAddress, coordinates, onCoordinates, slot }: Props) {
   const uid = useId();
   const desktop = useMedia(DESKTOP);
@@ -36,13 +34,48 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
   const [checkedAddress, setCheckedAddress] = useState(address.trim());
   const parsed = parseCoordinates(coordinates);
   const point = parsed !== null && parsed !== "invalid" ? parsed : null;
+  const [naming, setNaming] = useState<"idle" | "loading" | "failed">("idle");
+  const typed = useRef(address);
+  const filled = useRef<string | null>(null); // the address the pin gave, free to be replaced by the next one
+  const asked = useRef(0);
+  useEffect(() => {
+    typed.current = address;
+  }, [address]);
   const stale = point !== null && address.trim() !== checkedAddress;
 
   function place(next: string, previous: string | null) {
     onCoordinates(next);
     setUndo(previous);
     setCheckedAddress(address.trim());
+    void nameThePlace(next);
   }
+
+  /** Fills the address from the pin, unless a person has written one. */
+  async function nameThePlace(at: string) {
+    const free = () => typed.current.trim() === "" || typed.current === filled.current;
+    const turn = ++asked.current;
+    setNaming("idle");
+    if (!free()) return;
+    const p = parseCoordinates(at);
+    if (p === "invalid") return;
+    let found: string | null = "";
+    if (p) {
+      setNaming("loading");
+      found = await addressAtAction(p.lat, p.lng).catch(() => null);
+      if (turn !== asked.current) return; // the pin has moved on
+      setNaming(found === null ? "failed" : "idle");
+      if (!free()) return;
+    }
+    filled.current = found ?? "";
+    onAddress(filled.current);
+    setCheckedAddress(filled.current);
+  }
+
+  // a form opened from a place held on the stores map has its pin already
+  useEffect(() => {
+    if (coordinates !== "" && address === "") void nameThePlace(coordinates);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function find() {
     if (search.phase === "loading") return;
@@ -60,61 +93,19 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
       lat={point?.lat ?? null}
       lng={point?.lng ?? null}
       wide={desktop}
-      onPlace={(lat, lng) => place(formatCoordinates(round(lat), round(lng)), null)}
-      onDrag={(lat, lng) => place(formatCoordinates(round(lat), round(lng)), coordinates)}
+      onPlace={(lat, lng) => place(formatCoordinates(roundCoordinate(lat), roundCoordinate(lng)), coordinates || null)}
     />
   );
 
   return (
     <>
       <div className="field">
-        <label htmlFor={`${uid}-address`}>Адреса</label>
-        <div className="input-row">
-          <input
-            id={`${uid}-address`}
-            type="text"
-            enterKeyHint="search"
-            maxLength={300}
-            value={address}
-            onChange={(e) => onAddress(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault(); // Enter looks the address up instead of saving the store
-              void find();
-            }}
-          />
-          <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"} aria-busy={search.phase === "loading"}>
-            {search.phase === "loading" ? "Шукаємо…" : "Знайти"}
-          </button>
-        </div>
-        <div role="status">
-          {search.phase === "error" && <p className="error-text">{search.message}</p>}
-          {search.phase === "found" && search.results.length === 0 && (
-            <p className="hint">Нічого не знайдено. Уточни місто, вулицю й номер або постав мітку на карті.</p>
-          )}
-        </div>
-        {search.phase === "found" && search.results.length > 0 && (
-          <ul className="geo-results">
-            {search.results.map((r) => {
-              const { title, place: where } = splitLabel(r.label);
-              const value = formatCoordinates(r.lat, r.lng);
-              return (
-                <li key={r.label + value}>
-                  <button type="button" aria-pressed={coordinates === value} onClick={() => place(value, null)}>
-                    <span>
-                      {title}
-                      <small>{where}</small>
-                    </span>
-                    {coordinates === value && <Icon name="check" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      <div className="field">
+        <h2>Де магазин</h2>
+        <p className="hint" role="status">
+          {point
+            ? "Не там? Натисни в іншому місці або перетягни мітку."
+            : `Натисни на карту там, де магазин.${desktop ? "" : " Рухай її двома пальцями."}`}
+        </p>
         {desktop ? slot && createPortal(map, slot) : <div className="picker-slot">{map}</div>}
         {stale && (
           <p className="notice-line" role="status">
@@ -126,17 +117,13 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
             </button>
           </p>
         )}
-        <p className="hint" role="status">
-          {point ? "Перетягни мітку, якщо місце неточне" : "Знайди адресу або постав мітку на карті"}
-        </p>
         <div className="link-row">
           {undo !== null && (
             <button
               type="button"
               className="text-btn"
               onClick={() => {
-                onCoordinates(undo);
-                setUndo(null);
+                place(undo, null);
               }}
             >
               Повернути
@@ -163,6 +150,55 @@ export default function LocationPicker({ address, onAddress, coordinates, onCoor
           />
           {parsed === "invalid" && <p className="error-text">Потрібні два числа через кому: 50.4501, 30.5234</p>}
         </details>
+      </div>
+
+      <div className="field">
+        <label htmlFor={`${uid}-address`}>Адреса, необов’язково</label>
+        <div className="input-row">
+          <input
+            id={`${uid}-address`}
+            type="text"
+            enterKeyHint="search"
+            maxLength={300}
+            value={address}
+            onChange={(e) => onAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault(); // Enter looks the address up instead of saving the store
+              void find();
+            }}
+          />
+          <button type="button" className="btn" onClick={find} disabled={search.phase === "loading"} aria-busy={search.phase === "loading"}>
+            {search.phase === "loading" ? "Шукаємо…" : "Знайти"}
+          </button>
+        </div>
+        <div role="status">
+          {naming === "loading" && <p className="hint">Дізнаємось адресу за міткою…</p>}
+          {naming === "failed" && <p className="hint">Адресу за міткою не знайшли. Впиши її або лиши порожньою.</p>}
+          {search.phase === "error" && <p className="error-text">{search.message}</p>}
+          {search.phase === "found" && search.results.length === 0 && (
+            <p className="hint">Нічого не знайдено. Уточни місто, вулицю й номер або постав мітку на карті.</p>
+          )}
+        </div>
+        {search.phase === "found" && search.results.length > 0 && (
+          <ul className="geo-results">
+            {search.results.map((r) => {
+              const { title, place: where } = splitLabel(r.label);
+              const value = formatCoordinates(r.lat, r.lng);
+              return (
+                <li key={r.label + value}>
+                  <button type="button" aria-pressed={coordinates === value} onClick={() => place(value, null)}>
+                    <span>
+                      {title}
+                      <small>{where}</small>
+                    </span>
+                    {coordinates === value && <Icon name="check" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </>
   );
