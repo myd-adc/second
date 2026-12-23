@@ -1221,8 +1221,7 @@ textarea {
 .field > label,
 .field > span,
 .label,
-.more > label:not(.check),
-.copy-hours legend {
+.more > label:not(.check) {
   color: var(--muted);
   font-size: 13px;
   line-height: 16px;
@@ -1426,60 +1425,75 @@ textarea {
 
 .hours-edit {
   display: grid;
+  gap: 10px;
+}
+
+.hours-days button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 68px;
+  padding: 8px 0;
+}
+
+.hours-days small {
+  display: grid;
+  font-size: min(12px, 3.3vw); /* «10:30» has to fit the narrowest phones */
+  line-height: 15px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-pick {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
 }
 
-.hours-row {
+.hours-pick:disabled {
+  opacity: 0.45;
+}
+
+.hours-pick button {
+  grid-column: span 2;
+  min-height: 44px;
+  border-radius: var(--r-btn);
+  background: var(--raised);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-pick .hours-wide {
+  grid-column: span 3;
+}
+
+.hours-pick [aria-pressed="true"] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.hours-own {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.hours-row select {
-  flex: 1.5;
-}
-
-.hours-row input:not([type="hidden"], [type="checkbox"]) {
+.hours-own input:not([type="hidden"], [type="checkbox"]) {
+  position: relative;
   flex: 1;
+  min-width: 0;
   padding-inline: 8px;
   text-align: center;
 }
 
 /* the clock icon eats half of a narrow field: the whole field opens the picker instead */
-.hours-row input {
-  position: relative;
-}
-
-.hours-row input::-webkit-calendar-picker-indicator {
+.hours-own input::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   opacity: 0;
-}
-
-.hours-day {
-  flex: none;
-  width: 26px;
-  font-weight: 500;
-}
-
-.copy-hours {
-  margin-top: 8px;
-  padding: 14px;
-  border-radius: var(--r-btn);
-  background: var(--raised);
-}
-
-.copy-hours legend {
-  float: left;
-  padding: 0;
-  width: 100%;
-  margin-bottom: 10px;
-}
-
-.copy-hours .day-toggles {
-  clear: both;
 }
 
 .delete .btn {

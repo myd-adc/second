@@ -112,3 +112,33 @@ test("«Завозу не було» moves the forecast to the next date", async
     await expect(page).toHaveURL(/\/stores$/);
   }
 });
+
+test("hours: one tap for the week, another for the day off, own time for one day", async ({ page }) => {
+  const name = `Тест Години ${Date.now()}`;
+  await login(page, "test@example.com");
+  await expect(page).toHaveURL("/");
+  await page.goto("/stores/new");
+  await page.getByLabel("Назва", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "10–19" }).click();
+  await page.getByRole("button", { name: /^Неділя/ }).click();
+  await page.getByRole("button", { name: "Вихідний", exact: true }).click();
+  await page.getByRole("button", { name: /^Субота/ }).click();
+  await page.getByLabel("Закриття").fill("16:30");
+  await page.getByRole("button", { name: "Зберегти" }).click();
+  await expect(page).toHaveURL(/\/stores\/[0-9a-f-]{36}$/);
+  const storeUrl = page.url();
+  try {
+    await page.goto(`${storeUrl}/edit`);
+    await expect(page.getByRole("button", { name: "Понеділок, 10:00–19:00" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "П’ятниця, 10:00–19:00" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Субота, 10:00–16:30" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Неділя, вихідний" })).toBeVisible();
+    // nothing is chosen, so a stray tap cannot change saved hours
+    await expect(page.getByRole("button", { name: "10–18" })).toBeDisabled();
+  } finally {
+    await page.goto(`${storeUrl}/edit`);
+    await page.getByRole("button", { name: "Видалити магазин" }).click();
+    await page.getByRole("button", { name: "Точно видалити?" }).click();
+    await expect(page).toHaveURL(/\/stores$/);
+  }
+});
